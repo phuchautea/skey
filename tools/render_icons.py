@@ -29,31 +29,23 @@ def glyph(mark, size, ink):
     def snap(x):
         return int(x * size / 16 + 0.5) * 16 / size
 
-    if mark == "s":
+    if mark in ("s", "off"):
         path, width = S, 2.42
     elif mark == "v":
         path, width = "M4 4.45L8 11.98 12 4.45", 2.85
-    elif mark == "off":
-        width = snap(7) - snap(4)
-        x = snap(4) + width / 2
-        y = snap(3) + width / 2
-        path = f"M{x} {y}V{16-y}M{16-x} {y}V{16-y}"
     else:  # E
-        width = 2
+        width = snap(6) - snap(4)
         x = snap(4) + width / 2
         y = snap(3) + width / 2
-        path = f"M{16-x} {y}H{x}V{16-y}H{16-x}M{x} 8H{15-x}"
+        path = f"M{16-x} {y}H{x}V{16-y}H{16-x}M{x} {snap(8-width/2)+width/2}H{15-x}"
     return (f'<path fill="none" stroke="{ink}" stroke-width="{width}" '
             f'stroke-linecap="round" stroke-linejoin="round" d="{path}"/>')
 
 
-def glass(mark, size):
-    # A low silver reflection follows the inside of the glass, opposite the
-    # upper-left light source. Keep the small tray glyphs free of bloom.
-    rim = 0.18 if mark == "s" else 0.65
-    glow = ""
-    if mark == "s":
-        glow = f'<g opacity=".25" filter="url(#bloom)">{glyph(mark, size, "#B6F4FF")}</g>'
+def glass(size):
+    # Keep the full-size SKey artwork independent of the Windows tray.
+    rim = 0.18
+    glow = f'<g opacity=".25" filter="url(#bloom)">{glyph("s", size, "#B6F4FF")}</g>'
     return f"""<defs>
     <linearGradient id="face" x2="0" y2="1">
       <stop stop-color="#1C1F26" stop-opacity=".96"/>
@@ -84,33 +76,41 @@ def glass(mark, size):
   <path fill="url(#depth)" d="{CAP}"/>
   <path fill="none" stroke="url(#rim)" stroke-width="{rim}" transform="translate({rim/2} {rim/2}) scale({1-rim/16})" d="{CAP}"/>
   {glow}
-  {glyph(mark, size, "#FFF")}"""
+  {glyph("s", size, "#FFF")}"""
 
 
-def svg(mark, size):
-    if mark == "e":
-        # Invert the contrast for English so V/E are distinct at tray size.
-        art = (f'<path fill="#E2EBF5" stroke="#364458" stroke-width="1.66" '
-               f'transform="translate(.75 .75) scale(.90625)" d="{CAP}"/>\n'
-               f'  {glyph(mark, size, "#1C1F26")}')
-    elif mark == "off":
-        art = f"""<defs>
-    <linearGradient id="face" x2="0" y2="1">
-      <stop stop-color="#ADB5C0"/>
-      <stop offset=".52" stop-color="#9CA3AF"/>
-      <stop offset="1" stop-color="#848C99"/>
+def tray(mark, size):
+    # Bright top edge on dark taskbars, shaded lower lip on light ones.
+    top, mid, base, ink = {
+        "v": ("#00C8FF", "#0968E8", "#4531CB", "#FFFFFF"),
+        "e": ("#7B91AE", "#37465F", "#151C2A", "#FFFFFF"),
+        "off": ("#E1EAF4", "#B9C6D8", "#899AAF", "#3B4B63"),
+    }[mark]
+    rim = max(.32, 10 / size)
+    return f"""<defs>
+    <linearGradient id="face" x1=".24" y1="0" x2=".76" y2="1">
+      <stop stop-color="{top}"/>
+      <stop offset=".48" stop-color="{mid}"/>
+      <stop offset="1" stop-color="{base}"/>
     </linearGradient>
+    <radialGradient id="light" cx=".3" cy="0" r=".67" gradientTransform="scale(1 .48)">
+      <stop stop-color="#FFF" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#FFF" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="rim" x2="0" y2="1">
-      <stop stop-color="#fff" stop-opacity=".42"/>
-      <stop offset=".4" stop-color="#fff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#210810" stop-opacity=".22"/>
+      <stop stop-color="#FFF" stop-opacity=".78"/>
+      <stop offset=".56" stop-color="#CEE4FF" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#0D193A" stop-opacity=".34"/>
     </linearGradient>
   </defs>
   <path fill="url(#face)" d="{CAP}"/>
-  <path fill="none" stroke="url(#rim)" stroke-width=".32" transform="translate(.16 .16) scale(.98)" d="{CAP}"/>
-  {glyph(mark, size, "#303846")}"""
-    else:
-        art = glass(mark, size)
+  <path fill="url(#light)" d="{CAP}"/>
+  <path fill="none" stroke="url(#rim)" stroke-width="{rim}" transform="translate({rim/2} {rim/2}) scale({1-rim/16})" d="{CAP}"/>
+  {glyph(mark, size, ink)}"""
+
+
+def svg(mark, size):
+    art = glass(size) if mark == "s" else tray(mark, size)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
             f'viewBox="0 0 16 16">\n  {art}\n</svg>\n')
 

@@ -1,8 +1,9 @@
 #pragma once
 #include "settings.hpp"
 #include "resources.h"
+#include "painting.hpp"
 #include <commdlg.h>
-#include <dwmapi.h>
+#include <uxtheme.h>
 
 namespace sk_win {
 inline bool confirmInstall(HWND parent,const ReleaseInfo &release) {
@@ -98,6 +99,32 @@ struct SettingsDialog {
     std::wstring selected;
     std::vector<std::wstring> names;
 
+    void theme(HWND w) const {
+        ui::themeFrame(w,dark);
+        for (HWND child=GetWindow(w,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
+            // Explorer leaves the closed combo white. Use the file dialog
+            // theme for its dropdown and for the matching edit frames.
+            const int id=GetDlgCtrlID(child);
+            const bool input=id==I_NAME || (id==I_VALUE && !macroPage()) ||
+                             id==I_TOGGLE || id==I_RESTORE;
+            const auto style=input?L"DarkMode_CFD":L"DarkMode_Explorer";
+            if (!dark || FAILED(SetWindowTheme(child,style,nullptr)))
+                SetWindowTheme(child,L"Explorer",nullptr);
+        }
+        RedrawWindow(w,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
+    }
+    INT_PTR colors(HWND child,HDC dc,UINT msg) const {
+        const auto &p=dark?ui::night:ui::day;
+        // Read-only shortcut edits send WM_CTLCOLORSTATIC.
+        const int id=GetDlgCtrlID(child);
+        const bool input=msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORLISTBOX ||
+                         (msg==WM_CTLCOLORSTATIC && (id==I_TOGGLE || id==I_RESTORE));
+        const auto background=ui::rgb(input?p.card:p.paper);
+        SetTextColor(dc,ui::rgb(p.ink));
+        SetBkColor(dc,background);
+        SetDCBrushColor(dc,background);
+        return reinterpret_cast<INT_PTR>(GetStockObject(DC_BRUSH));
+    }
     static void warn(HWND w,const std::wstring &msg) {
         MessageBoxW(w,msg.c_str(),L"SKey",MB_ICONWARNING);
     }
@@ -154,8 +181,7 @@ struct SettingsDialog {
     }
     static inline constexpr const wchar_t *rules[]={L"Theo mặc định",L"Luôn Việt",L"Luôn Anh",L"Loại trừ"};
     void init(HWND w) {
-        BOOL darkBar=dark;
-        DwmSetWindowAttribute(w,20,&darkBar,sizeof(darkBar));
+        theme(w);
         if (dialog==D_SHORTCUTS) {
             for (int id : {I_TOGGLE,I_RESTORE}) {
                 auto *key=id==I_TOGGLE?&toggle:&restoreKey;
@@ -175,7 +201,6 @@ struct SettingsDialog {
             for (auto label:rules)
                 SendDlgItemMessageW(w,I_VALUE,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label));
             EnableWindow(GetDlgItem(w,I_CURRENT),!current.empty());
-            SendDlgItemMessageW(w,I_NAME,EM_SETCUEBANNER,TRUE,reinterpret_cast<LPARAM>(L"Ví dụ   Code.exe"));
         }
         SendDlgItemMessageW(w,I_NAME,EM_LIMITTEXT,macroPage()?SK_CAPACITY:255,0);
         load(w);
@@ -323,7 +348,20 @@ struct SettingsDialog {
             return TRUE;
         }
         auto *d=reinterpret_cast<SettingsDialog *>(GetWindowLongPtrW(w,DWLP_USER));
-        return d && msg==WM_COMMAND && d->handle(w,LOWORD(wp),HIWORD(wp));
+        if (!d) return FALSE;
+        switch (msg) {
+        case WM_CTLCOLORDLG: case WM_CTLCOLORSTATIC: case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORLISTBOX: case WM_CTLCOLORBTN:
+            return d->colors(reinterpret_cast<HWND>(lp),reinterpret_cast<HDC>(wp),msg);
+        case WM_SETTINGCHANGE:
+            if (!d->prefs.theme) {
+                d->dark=ui::systemDark();
+                d->theme(w);
+            }
+            return FALSE;
+        case WM_COMMAND: return d->handle(w,LOWORD(wp),HIWORD(wp));
+        default: return FALSE;
+        }
     }
 };
 }

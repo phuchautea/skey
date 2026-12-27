@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include <dwmapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
 #include <initializer_list>
@@ -14,13 +15,29 @@ inline Color color(Ink rgb, BYTE alpha = 255) {
 struct Palette {
     Ink paper, card, ink, muted, line, group, selected, blue, action;
 };
-constexpr Palette day{0xf5f6f8,0xffffff,0x202227,0x636974,0xd9dce1,
-                      0xe4e6ea,0xffffff,0x1272d2,0x1178ed};
-constexpr Palette night{0x202125,0x2a2b30,0xf5f5f7,0xb3b5bc,0x393a40,
-                        0x17181b,0x404145,0x80bcff,0x1476ee};
+constexpr Palette day{0xf3f5f9,0xffffff,0x19202b,0x566273,0xdde2ea,
+                      0xedf0f5,0xffffff,0x075fb5,0x096bc5};
+constexpr Palette night{0x1b1d21,0x272a30,0xf5f6fa,0xb7bfcd,0x393d45,
+                        0x1c1f25,0x3b414c,0x86c5ff,0x86c5ff};
 
-inline void rounded(GraphicsPath &path, int x, int y, int w, int h, int r) {
-    int d = 2 * r;
+inline COLORREF rgb(Ink c) { return RGB((c>>16)&255,(c>>8)&255,c&255); }
+
+inline bool systemDark() {
+    DWORD light=1,size=sizeof(light);
+    return RegGetValueW(HKEY_CURRENT_USER,
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&size)==ERROR_SUCCESS && !light;
+}
+
+inline void themeFrame(HWND window,bool dark) {
+    const BOOL darkBar=dark;
+    const DWORD roundedCorners=2;
+    DwmSetWindowAttribute(window,20,&darkBar,sizeof(darkBar));
+    DwmSetWindowAttribute(window,33,&roundedCorners,sizeof(roundedCorners));
+}
+
+inline void rounded(GraphicsPath &path,REAL x,REAL y,REAL w,REAL h,REAL r) {
+    const REAL d=2*r;
     path.AddArc(x, y, d, d, 180, 90);
     path.AddArc(x+w-d, y, d, d, 270, 90);
     path.AddArc(x+w-d, y+h-d, d, d, 0, 90);
@@ -28,29 +45,39 @@ inline void rounded(GraphicsPath &path, int x, int y, int w, int h, int r) {
     path.CloseFigure();
 }
 
-enum class Glyph { Type, Cross, Arrow, Back, More };
+enum class Glyph { Type, Cross, Back, More, Flash, Apps, Write };
 struct Paint {
     Graphics g;
-    explicit Paint(HDC dc, float zoom) : g(dc) {
+    const REAL pixel;
+    explicit Paint(HDC dc, float zoom) : g(dc), pixel(1.f/zoom) {
+        g.SetPixelOffsetMode(PixelOffsetModeHalf);
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
         g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
         g.SetPageUnit(UnitPixel);
         g.ScaleTransform(zoom, zoom);
     }
-    void fill(int x,int y,int w,int h,Ink ink) {
+    void divider(int x,int y,int w,Ink ink) {
         SolidBrush b(color(ink));
-        g.FillRectangle(&b,x,y,w,h);
+        g.FillRectangle(&b,REAL(x),REAL(y),REAL(w),pixel);
     }
     void box(int x,int y,int w,int h,int r,Ink ink,Ink border=0) {
+        // Keep a one-device-pixel stroke entirely inside the bounds.
+        const REAL inset=border?pixel/2:0.f;
         GraphicsPath path;
-        rounded(path,x,y,w,h,r);
+        rounded(path,REAL(x)+inset,REAL(y)+inset,REAL(w)-2*inset,REAL(h)-2*inset,REAL(r)-inset);
         SolidBrush b(color(ink));
         g.FillPath(&b,&path);
         if (border) {
-            Pen pen(color(border),1);
+            Pen pen(color(border),pixel);
             g.DrawPath(&pen,&path);
         }
+    }
+    void focus(int w,int h,Ink ink) {
+        GraphicsPath path;
+        rounded(path,2,2,REAL(w-4),REAL(h-4),7);
+        Pen pen(color(ink),1.5f);
+        g.DrawPath(&pen,&path);
     }
     void dot(int x,int y,int d,Ink ink) {
         SolidBrush b(color(ink));
@@ -91,7 +118,7 @@ struct Paint {
         };
         auto rect = [&](int a,int b,int w,int h) {
             GraphicsPath path;
-            rounded(path,a,b,w,h,3);
+            rounded(path,REAL(a),REAL(b),REAL(w),REAL(h),2);
             g.DrawPath(&p,&path);
         };
         switch (id) {
@@ -101,8 +128,14 @@ struct Paint {
             stroke({{8,16},{16,16}}); break;
         case Glyph::Cross:
             stroke({{7,7},{17,17}}); stroke({{7,17},{17,7}}); break;
-        case Glyph::Arrow:
-            stroke({{6,18},{18,6}}); stroke({{7,6},{18,6},{18,17}}); break;
+        case Glyph::Flash:
+            stroke({{14,2},{4,14},{11,14},{10,22},{20,10},{13,10},{14,2}}); break;
+        case Glyph::Apps:
+            for (int xx : {3,14}) for (int yy : {3,14}) rect(xx,yy,7,7);
+            break;
+        case Glyph::Write:
+            stroke({{4,20},{5,15},{17,3},{21,7},{9,19},{4,20}});
+            stroke({{14,6},{18,10}}); stroke({{14,20},{21,20}}); break;
         case Glyph::Back:
             stroke({{15,5},{8,12},{15,19}}); break;
         case Glyph::More:
@@ -112,4 +145,26 @@ struct Paint {
         g.Restore(saved);
     }
 };
+
+// Clear the full physical bitmap, independent of DIP rounding and clipping.
+// End the Graphics lifetime before handing the pixels back to GDI.
+template<class Draw>
+void buffered(HDC dc,const RECT &area,float zoom,Ink background,Draw draw) {
+    const int w=area.right-area.left,h=area.bottom-area.top;
+    if (w<=0 || h<=0) return;
+    HDC buffer=CreateCompatibleDC(dc);
+    HBITMAP bitmap=CreateCompatibleBitmap(dc,w,h);
+    HGDIOBJ old=SelectObject(buffer,bitmap);
+    if (old) {
+        {
+            Paint c(buffer,zoom);
+            c.g.Clear(color(background));
+            draw(c);
+        }
+        BitBlt(dc,area.left,area.top,w,h,buffer,0,0,SRCCOPY);
+        SelectObject(buffer,old);
+    }
+    DeleteObject(bitmap);
+    DeleteDC(buffer);
+}
 }

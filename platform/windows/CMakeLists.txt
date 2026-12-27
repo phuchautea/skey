@@ -72,7 +72,7 @@ target_compile_definitions(skey_app PRIVATE
   $<$<BOOL:${SKEY_TSF_VNI}>:SKEY_TSF_VNI>)
 target_include_directories(skey_app PRIVATE ../shared)
 target_link_libraries(skey_app PRIVATE skey gdiplus gdi32 user32 ole32
-  shell32 comctl32 comdlg32 dwmapi advapi32 winhttp uuid runtimeobject bcrypt)
+  shell32 comctl32 comdlg32 dwmapi uxtheme advapi32 winhttp uuid runtimeobject bcrypt)
 set_target_properties(skey_app PROPERTIES OUTPUT_NAME SKey)
 if(MSVC)
   target_sources(skey_app PRIVATE companion.manifest)
