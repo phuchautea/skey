@@ -1,0 +1,271 @@
+// Check the exact Windows INPUT stream without installing hooks or injecting.
+#include "hook.hpp"
+#include <cstdio>
+#include <cstdlib>
+
+using namespace sk_win;
+#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr,"%d: %s\n",__LINE__,#expr); std::abort(); } } while (0)
+
+// A layout with an AltGr layer; no user keyboard layout installation required.
+static int WINAPI layout(UINT vk,UINT,const BYTE *keys,LPWSTR text,int n,UINT flags,HKL) {
+    CHECK(n>=2 && flags==4);
+    if ((keys[VK_CONTROL]&keys[VK_RMENU]&0x80)!=0) {
+        if (vk=='Q') { text[0]='a'; return 1; }
+        if (vk=='E') { text[0]='@'; return 1; }
+        if (vk=='P') { text[0]=0xd83d; text[1]=0xde00; return 2; }
+        text[0]=1;
+        return 1;
+    }
+    text[0]=static_cast<WCHAR>(vk>='A' && vk<='Z'?vk+32:vk);
+    return 1;
+}
+
+struct Keyboard {
+    HookEngine engine;
+    BYTE keys[256]{};
+    std::wstring text;
+    std::wstring selection; // Simulates an active inline suggestion selected after `text`.
+    Keyboard() {
+        Preferences p;
+        p.backend=InputBackend::Hook;
+        p.autocomplete=false;
+        p.macros=true;
+        p.entries=std::make_shared<Macros>(Macros{{L"xy",L"đ\U0001f600"},{L"tieengs1ba",L"ok"}});
+        engine.focus(p);
+    }
+    bool send(UINT vk,DWORD flags=0,ULONG_PTR extra=0) {
+        KBDLLHOOKSTRUCT event{vk,0,flags,0,extra};
+        return engine.dispatch(event,keys,nullptr,layout);
+    }
+    void applyBatch(UINT vk=0, wchar_t fallback=0, bool releasing=false) {
+        const auto &batch=engine.batch;
+        BYTE sim[256];
+        for (int i=0;i<256;++i) sim[i]=keys[i];
+        auto ctrlDown=[&]() { return (sim[VK_CONTROL]|sim[VK_LCONTROL]|sim[VK_RCONTROL])&0x80; };
+        auto altDown=[&]() { return (sim[VK_MENU]|sim[VK_LMENU]|sim[VK_RMENU])&0x80; };
+        auto syncAgg=[&]() {
+            if (sim[VK_LCONTROL]|sim[VK_RCONTROL]) sim[VK_CONTROL]=0x80;
+            else if (!(keys[VK_CONTROL]&0x80) || (keys[VK_LCONTROL]|keys[VK_RCONTROL])) sim[VK_CONTROL]=0;
+            if (sim[VK_LMENU]|sim[VK_RMENU]) sim[VK_MENU]=0x80;
+            else if (!(keys[VK_MENU]&0x80) || (keys[VK_LMENU]|keys[VK_RMENU])) sim[VK_MENU]=0;
+        };
+        for (UINT i=0;i<batch.count;++i) {
+            const INPUT &ev=batch.events[i];
+            CHECK(ev.type==INPUT_KEYBOARD && ev.ki.dwExtraInfo==hookTag);
+            const bool up=(ev.ki.dwFlags&KEYEVENTF_KEYUP)!=0;
+            const WORD kvk=ev.ki.wVk;
+            if (kvk==VK_RCONTROL || kvk==VK_RMENU) {
+                // Right Ctrl and AltGr MUST carry KEYEVENTF_EXTENDEDKEY.
+                CHECK((ev.ki.dwFlags&KEYEVENTF_EXTENDEDKEY)!=0);
+                sim[kvk]=up ? 0 : 0x80;
+                syncAgg();
+                continue;
+            }
+            if (kvk==VK_LCONTROL || kvk==VK_CONTROL || kvk==VK_LMENU || kvk==VK_MENU) {
+                CHECK((ev.ki.dwFlags&KEYEVENTF_EXTENDEDKEY)==0);
+                sim[kvk]=up ? 0 : 0x80;
+                syncAgg();
+                continue;
+            }
+            if (kvk==0xE8) continue; // Alt menu-bar mask
+            if (up) continue;
+            if (kvk==VK_BACK) {
+                // Backspace must NEVER be injected while Ctrl or Alt is held!
+                CHECK(!ctrlDown() && !altDown());
+                if (!selection.empty()) selection.clear();
+                else {
+                    CHECK(!text.empty());
+                    text.pop_back();
+                }
+            } else if (kvk) {
+                CHECK(!ev.ki.dwFlags && (!vk || kvk==vk));
+                selection.clear();
+                if (fallback) {
+                    text+=fallback;
+                } else {
+                    WCHAR out[4]{};
+                    int n=layout(kvk,0,sim,out,4,4,nullptr);
+                    CHECK(n>0);
+                    text.append(out,out+n);
+                }
+            } else {
+                CHECK(ev.ki.dwFlags==KEYEVENTF_UNICODE);
+                selection.clear();
+                text+=ev.ki.wScan;
+            }
+        }
+        // Final modifier state must match physical keys held (or all released when `releasing`).
+        for (int mk:{VK_LCONTROL,VK_RCONTROL,VK_LMENU,VK_RMENU}) {
+            if (releasing) CHECK(sim[mk]==0);
+            else CHECK(sim[mk]==keys[mk]);
+        }
+    }
+    void type(const char *s) {
+        for (;*s;++s) {
+            UINT vk=*s>='a' && *s<='z'?*s-32:*s;
+            if (!send(vk)) {
+                if (vk>=32) { selection.clear(); text+=*s; }
+            } else {
+                applyBatch(vk,static_cast<wchar_t>(*s));
+            }
+            send(vk,LLKHF_UP);
+        }
+    }
+};
+
+int main(int argc,char **argv) {
+    CHECK(argc==2);
+    std::string test=argv[1];
+    Keyboard k;
+    auto &e=k.engine;
+    if (test=="injected") {
+        // SKey's own tagged injected events must not reset the active word.
+        k.type("a");
+        CHECK(!k.send('S',LLKHF_INJECTED,hookTag) && !e.batch.count);
+        k.type("s");
+        CHECK(k.text==L"á");
+        // Foreign injected key-down (e.g. PowerToys/AHK Backspace) must reset so the buffer
+        // does not go stale and erase preceding text on the next key.
+        e.reset();
+        k.text=L"x ";
+        k.type("as");
+        CHECK(k.text==L"x á");
+        CHECK(!k.send(VK_BACK,LLKHF_INJECTED,0) && !e.batch.count);
+        k.text.pop_back(); // simulate the foreign injected backspace
+        k.type("f");
+        CHECK(k.text==L"x f");
+    } else if (test=="unicode") {
+        CHECK(!k.send('A') && !e.batch.count);
+        CHECK(k.send('S') && e.batch.count==4);
+        CHECK(e.batch.events[0].ki.wVk==VK_BACK && e.batch.events[2].ki.wScan==L'á');
+        e.reset();
+        k.type("xy ");
+        CHECK(k.text==L"đ\U0001f600 ");
+    } else if (test=="altgr") {
+        k.keys[VK_MENU]=k.keys[VK_CONTROL]=k.keys[VK_RMENU]=0x80;
+        e.prefs.toggleKey=MAKEWORD('Q',HOTKEYF_CONTROL|HOTKEYF_ALT);
+        CHECK(!k.send('Q') && !e.toggled);
+        CHECK(decode('P',0,k.keys,nullptr,layout)==0x1f600);
+        CHECK(!decode('X',0,k.keys,nullptr,layout));
+        k.keys[VK_RMENU]=0;
+        CHECK(!decode('Q',0,k.keys,nullptr,layout));
+        k.keys[VK_CONTROL]=k.keys[VK_MENU]=0;
+        CHECK(k.send('S') && e.batch.count==4 && e.batch.events[2].ki.wScan==L'á');
+    } else if (test=="isolation") {
+        k.type("tieengs1ba\x1b tieengs1ba ");
+        CHECK(k.text==L"tiếng1ba ok ");
+    } else if (test=="focus") {
+        k.type("a");
+        e.focus(e.prefs);
+        k.type("s");
+        CHECK(k.text==L"as");
+    } else if (test=="click") {
+        k.type("a");
+        e.mouse(WM_LBUTTONDOWN);
+        k.type("s");
+        CHECK(k.text==L"as");
+    } else if (test=="navigation") {
+        k.type("a");
+        CHECK(!k.send(VK_LEFT));
+        k.type("s");
+        CHECK(k.text==L"as");
+    } else if (test=="chords") {
+        k.type("a");
+        k.keys[VK_CONTROL]=0x80;
+        CHECK(!k.send('C'));
+        k.keys[VK_CONTROL]=0;
+        k.type("s");
+        CHECK(k.text==L"as");
+    } else if (test=="toggle") {
+        k.keys[VK_CONTROL]=k.keys[VK_SHIFT]=0x80;
+        CHECK(k.send(VK_SPACE) && e.toggled && !e.prefs.enabled);
+        e.focus(e.prefs,false); // persistence notification while the chord is held
+        CHECK(k.send(VK_SPACE) && !e.toggled && !e.prefs.enabled);
+        CHECK(k.send(VK_SPACE,LLKHF_UP));
+        e.prefs.toggleKey=MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_SHIFT);
+        CHECK(!k.send(VK_SHIFT) && !e.toggled);
+        // Modifier-only chord waits until ALL chord modifiers are released.
+        CHECK(!k.send(VK_SHIFT,LLKHF_UP) && !e.toggled);
+        k.keys[VK_SHIFT]=0;
+        CHECK(!k.send(VK_CONTROL,LLKHF_UP) && e.toggled && e.prefs.enabled);
+        k.keys[VK_CONTROL]=0;
+    } else if (test=="profiles") {
+        e.prefs.remember=e.prefs.macrosOff=true;
+        e.prefs.apply(RememberE,false);
+        k.type("as xy ");
+        CHECK(k.text==L"as đ\U0001f600 ");
+        e.prefs.apply(Exclude,false);
+        k.type("xy ");
+        CHECK(k.text==L"as đ\U0001f600 xy ");
+        e.prefs.apply(ForceV,false);
+        e.prefs.backend=InputBackend::TSF;
+        k.type("as");
+        CHECK(k.text==L"as đ\U0001f600 xy as");
+    } else if (test=="rules") {
+        e.prefs.method=SK_VNI;
+        e.reset();
+        k.type("tie61ng ");
+        CHECK(k.text==L"tiếng ");
+        e.prefs.method=2;
+        e.reset();
+        k.type("w ");
+        CHECK(k.text==L"tiếng w ");
+    } else if (test=="restore") {
+        k.type("as\x1b");
+        CHECK(k.text==L"as" && !k.send(VK_ESCAPE));
+        k.type(" bafc ");
+        CHECK(k.text==L"as bafc ");
+    } else if (test=="restore_chord") {
+        // Right Ctrl+Shift+Z restore must release VK_RCONTROL with KEYEVENTF_EXTENDEDKEY
+        // before injecting VK_BACK and restore VK_RCONTROL (not left Ctrl) after.
+        e.prefs.restoreKey=MAKEWORD('Z',HOTKEYF_CONTROL|HOTKEYF_SHIFT);
+        k.type("tieengs");
+        CHECK(k.text==L"tiếng");
+        k.keys[VK_CONTROL]=k.keys[VK_RCONTROL]=k.keys[VK_SHIFT]=0x80;
+        CHECK(k.send('Z'));
+        k.applyBatch();
+        CHECK(k.text==L"tieengs");
+        CHECK(k.send('Z',LLKHF_UP));
+        k.keys[VK_CONTROL]=k.keys[VK_RCONTROL]=k.keys[VK_SHIFT]=0;
+        // Modifier-only Ctrl+Shift restore: apply batch WHILE last modifier (VK_LCONTROL)
+        // is still down (matching WH_KEYBOARD_LL timing) and verify it is released and NOT re-pressed.
+        e.prefs.restoreKey=MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_SHIFT);
+        k.text.clear();
+        e.reset();
+        k.type("as");
+        CHECK(k.text==L"á");
+        k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=k.keys[VK_SHIFT]=0x80;
+        CHECK(!k.send(VK_SHIFT) && !e.batch.count);
+        CHECK(!k.send(VK_SHIFT,LLKHF_UP) && !e.batch.count);
+        k.keys[VK_SHIFT]=0;
+        CHECK(!k.send(VK_LCONTROL,LLKHF_UP) && e.batch.count>0);
+        k.applyBatch(0,0,/*releasing=*/true);
+        k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=0;
+        CHECK(k.text==L"as");
+        // Repaired word ended by an AltGr character (`bafc` + AltGr+E -> `@`):
+        // AltGr must be released for VK_BACK, then restored BEFORE re-sending `E` so `@` survives.
+        k.text.clear();
+        e.reset();
+        k.type("bafc");
+        CHECK(k.text==L"bàc");
+        k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=k.keys[VK_MENU]=k.keys[VK_RMENU]=0x80;
+        CHECK(k.send('E') && e.batch.count>0);
+        k.applyBatch('E',0,/*releasing=*/false);
+        k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=k.keys[VK_MENU]=k.keys[VK_RMENU]=0;
+        CHECK(k.text==L"bafc@");
+    } else if (test=="autocomplete") {
+        // Inline suggestion selection (e.g. browser address bar `a[mazon.com]`):
+        // With autocomplete=true, a throwaway char clears the selection before erases.
+        e.prefs.autocomplete=true;
+        e.reset();
+        k.type("a");
+        k.selection=L"mazon.com";
+        k.type("s");
+        CHECK(k.text==L"á" && k.selection.empty());
+        // Also works identically when no suggestion is selected.
+        k.text.clear();
+        e.reset();
+        k.type("tieengs");
+        CHECK(k.text==L"tiếng");
+    } else CHECK(false);
+}

@@ -1,0 +1,33 @@
+/* Check the production machines on all arrays of arbitrary 32-bit symbols.
+ * Empty prefix is live, no empty word is terminal. Every accepted word is
+ * a live prefix. Check stop finals against all single-vowel tone options. */
+#include "phonology.h"
+#include <assert.h>
+#include "../src/phonology.c"
+extern uint32_t nondet_u32(void);
+extern uint8_t nondet_u8(void);
+
+int main(void)
+{
+    uint8_t n = nondet_u8();
+    uint32_t text[SK_CAPACITY];
+    __CPROVER_assume(n <= SK_CAPACITY);
+    for (unsigned i = 0; i < SK_CAPACITY; ++i)
+        text[i] = nondet_u32();
+    int possible = sk_prefix_possible(text, n);
+    int allowed = sk_final_allowed(text, n);
+    assert(!allowed || possible);
+    if (!n) assert(possible && !allowed);
+    if (n > SK_LONGEST) assert(!possible && !allowed);
+    uint8_t q = nondet_u8(), col = nondet_u8();
+    __CPROVER_assume(col < SK_COLUMNS);
+    if (q < SK_PREFIX_STATES) assert(prefix_edges[q][col] < SK_PREFIX_STATES);
+    if (q < SK_FINAL_STATES) assert(final_edges[q][col] < SK_FINAL_STATES);
+    assert(!prefix_edges[0][col] && !final_edges[0][col]);
+    uint8_t tone = nondet_u8();
+    __CPROVER_assume(tone < 6);
+    uint32_t stopped[4] = {'b', forms[tone], 'c', 'h'};
+    assert(sk_final_allowed(stopped, 3) == (tone == 1 || tone == 5));
+    assert(sk_final_allowed(stopped, 4) == (tone == 1 || tone == 5));
+    return 0;
+}

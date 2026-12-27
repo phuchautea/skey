@@ -1,0 +1,26 @@
+#include <windows.h>
+#include "resources.h"
+ID_APPICON ICON "SKey.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 0,5,0,0
+ PRODUCTVERSION 0,5,0,0
+ FILEOS 0x00040004
+ FILETYPE VFT_DLL
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "FileDescription", "SKey TSF Input Processor"
+   VALUE "FileVersion", "0.5.0"
+   VALUE "ProductName", "SKey"
+   VALUE "ProductVersion", "0.5.0"
+   VALUE "OriginalFilename", "skey_tsf.dll"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END

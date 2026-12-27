@@ -1,0 +1,61 @@
+{
+  "input_sha256": "93b0ca30ed66f6646ea97519fbb5b3c22e002922e8eed8680f4e74460a4925d7",
+  "binary_sha256": {
+    "before": "ba06602f3737d5bd0e0a8d3abf1d3a3c948f7b66d1a66815725a20f536fc7eca",
+    "after": "ba06602f3737d5bd0e0a8d3abf1d3a3c948f7b66d1a66815725a20f536fc7eca",
+    "policy": "e072a02d3b8c1e4e11b1bbdb17d2e920caa314248d65cae23ee05112c939e0f2"
+  },
+  "affinity": [
+    3
+  ],
+  "core": {
+    "before": {
+      "batches": 24,
+      "keys_per_batch": 1325640,
+      "wall_ns": 65.14635799999999,
+      "cpu_ns": 65.1461795
+    },
+    "after": {
+      "batches": 24,
+      "keys_per_batch": 1325640,
+      "wall_ns": 64.249345,
+      "cpu_ns": 64.249196
+    },
+    "simple1": {
+      "batches": 12,
+      "keys_per_batch": 1325640,
+      "wall_ns": 66.85396499999999,
+      "cpu_ns": 66.2600725
+    },
+    "simple2": {
+      "batches": 12,
+      "keys_per_batch": 1325640,
+      "wall_ns": 66.4792625,
+      "cpu_ns": 66.4790225
+    },
+    "spell_off": {
+      "batches": 12,
+      "keys_per_batch": 1325640,
+      "wall_ns": 94.93060299999999,
+      "cpu_ns": 94.9308525
+    },
+    "restore_off": {
+      "batches": 12,
+      "keys_per_batch": 1325640,
+      "wall_ns": 65.626788,
+      "cpu_ns": 65.6236655
+    },
+    "strict": {
+      "batches": 12,
+      "keys_per_batch": 1325640,
+      "wall_ns": 61.800552499999995,
+      "cpu_ns": 61.8007355
+    },
+    "fjwz": {
+      "batches": 12,
+      "keys_per_batch": 1325640,
+      "wall_ns": 66.0376995,
+      "cpu_ns": 66.0382125
+    }
+  }
+}

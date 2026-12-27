@@ -1,0 +1,32 @@
+# SKey for macOS 13+
+
+Leave the system keyboard on ABC. SKey is a menu-bar agent. A HID tap passes ordinary typing through. A serial queue posts paced Backspace and Unicode pairs downstream at the session tap to replace just the changed suffix. A following key waits only if a batch is still in flight. There is no marked text or underline.
+
+## Build and run
+
+With Xcode 15 or later and Python 3, from the repository root:
+
+    bash platform/macos/build.sh
+    bash packaging/macos.sh
+
+The build links the C sources into a universal arm64/x86_64 executable and runs the native slice of the headless Swift smoke suite. It signs the local build ad hoc. The installer puts only SKey.app in Applications. Quit any running copy before upgrading, then open /Applications/SKey.app. Do not run a development copy at the same time.
+
+Click the menu icon → **Cấp quyền Accessibility…** and approve SKey in System Settings → Privacy & Security → Accessibility. While waiting, SKey checks trust every 1.5 seconds. Rebuilding an ad hoc app may require granting permission again. **Chung** controls launch at login. To uninstall, disable launch at login, quit SKey and remove the app and its Accessibility permission.
+
+## Use
+
+- **Control + Shift + Space** toggles Vietnamese/English; **Escape** restores the active word. In **Phím tắt**, record F1–F12, a modified letter, digit or Space, or press and release two or more modifiers together. Modifier-only shortcuts fire on final release unless another key intervened.
+- **Kiểu gõ & Quy tắc** includes tone placement, spelling rules, the key reference and inline completion. Before replacing text, SKey can clear a highlighted suggestion with a temporary narrow space in any non-terminal app. An unreadable selection counts only in Spotlight, Raycast, Alfred and browser address or start-page contexts (including missing browser roles). A readable empty selection always wins.
+- **Ứng dụng** can remember V/E per bundle, force a language or exclude an app (including macros and shortcuts). Remote desktop clients, VMs and iOS Simulator are excluded by default. Explicit language rules override these defaults and game detection. Settings uses native input so the shortcut recorder and macro definitions are not transformed.
+- **Gõ tắt (Macro)** accepts 1–32 ASCII letters/digits per trigger, 1–1,024 UTF-16 units per expansion and up to 4,096 entries. Import UTF-8 or BOM-marked UTF-16 files up to 16 MiB using colon, equals or tab separators. Space, Return, Tab or ASCII punctuation expands the original trigger, delivering the delimiter once.
+- Settings and remembered languages live in ~/Library/Application Support/SKey/. Typed words are held only in memory. **Cập nhật & Giới thiệu** controls public release checks (daily by default). Installation requires a user click, matching SHA-256, the expected Developer ID Installer team and Gatekeeper approval.
+
+## Limits and release checks
+
+SKey refreshes Accessibility focus after app or process changes, clicks, Command shortcuts, Escape, Return, Tab and arrows. Ordinary typing skips focus queries. Selection checks run only when replacing existing text with completion enabled outside terminals. A missing field does not reset the word within the same process. SKey does not read document text or receive a delivery acknowledgement.
+
+Native apps, browsers and launchers use 500/1,000/250 µs gaps (between deletions, before replacement, between insertions). Electron uses 600/1,500/300 µs. Terminals, including detected VS Code/Cursor terminal fields, and JetBrains IDEs use 2,500/8,000/1,500 µs. The tap pauses on user-session switch and resumes only with Accessibility trust.
+
+Mouse clicks, focus changes, navigation, unrelated shortcuts, foreign synthetic typing and tap interruptions discard history. When field identity is unavailable, focus detection is limited to process changes. Secure Input, clients filtering synthetic events and programmatic selection changes can interrupt typing or invalidate a suffix. Exclude affected applications. Do not enable another converting keyboard at the same time.
+
+Before release, test the installed, signed app with and without Accessibility permission, login, V/E switching during app changes, user-session switching, rapid typing, modifier-only shortcuts, inline completion in Safari Start Page, Firefox, Excel and Spotlight, VS Code editor and terminal, Terminal, macros containing emoji and both appearances. Confirm the menu icon stays in place and the installer contains only the Applications payload.

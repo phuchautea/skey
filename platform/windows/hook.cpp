@@ -1,0 +1,299 @@
+#include "hook.hpp"
+
+namespace sk_win {
+namespace {
+// Unassigned VK used to mask a synthetic Alt key-up so it never activates app menu bars.
+inline constexpr WORD altMaskVk=0xE8;
+
+unsigned heldCtrlAlt(const BYTE *keys, WORD out[4], bool &hasAlt) {
+    unsigned n=0;
+    hasAlt=false;
+    if (!keys) return 0;
+    bool ctrl=false;
+    if (keys[VK_LCONTROL]&0x80) { out[n++]=VK_LCONTROL; ctrl=true; }
+    if (keys[VK_RCONTROL]&0x80) { out[n++]=VK_RCONTROL; ctrl=true; }
+    if (!ctrl && (keys[VK_CONTROL]&0x80)) out[n++]=VK_CONTROL;
+    bool alt=false;
+    if (keys[VK_LMENU]&0x80) { out[n++]=VK_LMENU; alt=true; }
+    if (keys[VK_RMENU]&0x80) { out[n++]=VK_RMENU; alt=true; }
+    if (!alt && (keys[VK_MENU]&0x80)) { out[n++]=VK_MENU; alt=true; }
+    hasAlt=alt;
+    return n;
+}
+
+BYTE activeModifiers(const BYTE *keys, UINT releasingVk) {
+    if (!keys) return 0;
+    BYTE mod=0;
+    const bool lShift=(keys[VK_LSHIFT]&0x80)!=0 && releasingVk!=VK_LSHIFT;
+    const bool rShift=(keys[VK_RSHIFT]&0x80)!=0 && releasingVk!=VK_RSHIFT;
+    const bool shift=lShift || rShift ||
+        (!(keys[VK_LSHIFT]&0x80) && !(keys[VK_RSHIFT]&0x80) && (keys[VK_SHIFT]&0x80)!=0 &&
+         releasingVk!=VK_SHIFT && releasingVk!=VK_LSHIFT && releasingVk!=VK_RSHIFT);
+    const bool lCtrl=(keys[VK_LCONTROL]&0x80)!=0 && releasingVk!=VK_LCONTROL;
+    const bool rCtrl=(keys[VK_RCONTROL]&0x80)!=0 && releasingVk!=VK_RCONTROL;
+    const bool ctrl=lCtrl || rCtrl ||
+        (!(keys[VK_LCONTROL]&0x80) && !(keys[VK_RCONTROL]&0x80) && (keys[VK_CONTROL]&0x80)!=0 &&
+         releasingVk!=VK_CONTROL && releasingVk!=VK_LCONTROL && releasingVk!=VK_RCONTROL);
+    const bool lAlt=(keys[VK_LMENU]&0x80)!=0 && releasingVk!=VK_LMENU;
+    const bool rAlt=(keys[VK_RMENU]&0x80)!=0 && releasingVk!=VK_RMENU;
+    const bool alt=lAlt || rAlt ||
+        (!(keys[VK_LMENU]&0x80) && !(keys[VK_RMENU]&0x80) && (keys[VK_MENU]&0x80)!=0 &&
+         releasingVk!=VK_MENU && releasingVk!=VK_LMENU && releasingVk!=VK_RMENU);
+    if (shift) mod|=HOTKEYF_SHIFT;
+    if (ctrl) mod|=HOTKEYF_CONTROL;
+    if (alt) mod|=HOTKEYF_ALT;
+    return mod;
+}
+}
+
+void HookBatch::key(WORD vk, bool up, WORD unit) {
+    INPUT input{};
+    input.type=INPUT_KEYBOARD;
+    input.ki.wVk=vk;
+    input.ki.wScan=unit;
+    input.ki.dwFlags=(vk ? 0 : KEYEVENTF_UNICODE) | (up ? KEYEVENTF_KEYUP : 0);
+    if (vk==VK_RCONTROL || vk==VK_RMENU) input.ki.dwFlags|=KEYEVENTF_EXTENDEDKEY;
+    input.ki.dwExtraInfo=hookTag;
+    events[count++]=input;
+}
+
+void HookBatch::pair(WORD vk, WORD unit) {
+    key(vk,false,unit);
+    key(vk,true,unit);
+}
+
+void HookEngine::reset() {
+    sk_init_options(&word,prefs.coreMethod(),prefs.modern);
+    macro={};
+    armed=0;
+    held=0;
+}
+void HookEngine::focus(Preferences next, bool changedFocus) {
+    // A settings notification following a shortcut can precede its key-up.
+    const DWORD down=held;
+    prefs=std::move(next);
+    reset();
+    if (!changedFocus) held=down;
+}
+void HookEngine::mouse(WPARAM message) {
+    switch (message) {
+    case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_XBUTTONDOWN:
+        reset();
+    }
+}
+
+bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing) {
+    if (!scalar || navigation(vk)) { reset(); return false; }
+    sk_host_plan out{};
+    previewInput(word,macro,scalar,out,prefs.flags(),prefs.enabled,prefs.tracksMacros());
+    const auto &edit=out.word.edit;
+    const std::wstring *body=nullptr;
+    if (out.lookup) {
+        trigger.clear();
+        for (uint8_t i=0;i<macro.key_length;++i) {
+            const char c=macro.keys[i];
+            trigger.push_back(c>='A' && c<='Z' ? c+32 : c);
+        }
+        const auto match=prefs.entries->find(trigger);
+        if (match!=prefs.entries->end()) body=&match->second;
+    }
+    const unsigned erase=body ? macro.prefix_length+word.length : edit.erase_count;
+    word=out.word.next;
+    macro=out.macro;
+    if (!body && !needs_write(out.word)) return false;
+    // Let native appends and ordinary backspace travel unchanged.
+    if (!body && out.word.action==SK_EDIT &&
+        ((!erase && edit.insert_count==1 && edit.insert[0]==scalar) ||
+         (scalar==SK_BACKSPACE && erase==1 && !edit.insert_count))) return false;
+    WORD release[4]{};
+    bool hasAlt=false;
+    const unsigned relCount=erase ? heldCtrlAlt(keys,release,hasAlt) : 0;
+    if (relCount) {
+        if (hasAlt) batch.pair(altMaskVk);
+        for (unsigned i=0;i<relCount;++i) batch.key(release[i],true);
+    }
+    unsigned backspaces=erase;
+    if (erase && prefs.autocomplete) {
+        // Replace any highlighted inline suggestion with U+202F, then erase it too.
+        batch.pair(0,0x202F);
+        ++backspaces;
+    }
+    for (unsigned i=0;i<backspaces;++i) batch.pair(VK_BACK);
+    if (body) {
+        for (wchar_t unit:*body) batch.pair(0,unit);
+    } else {
+        // Core edits contain only ASCII and NFC Vietnamese (BMP).
+        for (unsigned i=0;i<edit.insert_count;++i)
+            batch.pair(0,static_cast<WORD>(edit.insert[i]));
+    }
+    if (relCount && !releasing) {
+        for (unsigned i=relCount;i>0;--i) batch.key(release[i-1],false);
+        if (hasAlt) batch.pair(altMaskVk);
+    }
+    if (body || out.word.action==SK_EDIT_COMMIT) batch.pair(static_cast<WORD>(vk));
+    return true;
+}
+
+bool HookEngine::dispatch(const KBDLLHOOKSTRUCT &event, const BYTE *keys, HKL layout,
+                          decltype(&ToUnicodeEx) translate) {
+    batch.count=0;
+    toggled=false;
+    if (event.flags&LLKHF_INJECTED) {
+        if (event.dwExtraInfo!=hookTag && !(event.flags&LLKHF_UP) && !modifier(event.vkCode))
+            reset();
+        return false;
+    }
+    if (event.vkCode>255 || prefs.backend!=InputBackend::Hook || prefs.excluded) return false;
+    const UINT vk=event.vkCode;
+    const bool up=(event.flags&LLKHF_UP)!=0;
+    if (held==vk) {
+        if (up) held=0;
+        return true;
+    }
+    WORD chord=0;
+    uint32_t scalar=0;
+    if (up) {
+        if (!(modifier(vk)&HIBYTE(armed))) return false;
+        // Wait until all modifiers of a modifier-only chord are released before firing.
+        if (activeModifiers(keys,vk)&HIBYTE(armed)) return false;
+        chord=armed;
+        armed=0;
+    } else {
+        armed=0;
+        scalar=decode(vk,event.scanCode,keys,layout,translate);
+        if (!altGr(keys) || !scalar) chord=keyChord(vk,keys);
+    }
+    const bool toggle=chord && chord==prefs.toggleKey && !prefs.forced;
+    const bool restore=chord && chord==prefs.restoreKey && prefs.escape && word.length;
+    if (modifier(vk) && !up) {
+        if (toggle || restore) armed=chord;
+        return false;
+    }
+    if (toggle) {
+        prefs.enabled=!prefs.enabled;
+        toggled=true;
+        reset();
+        if (!up) held=vk;
+        return !up;
+    }
+    if (restore) {
+        const bool eat=plan(vk,SK_ESCAPE,keys,up);
+        if (eat && !up) held=vk;
+        return eat && !up;
+    }
+    if (up || vk==VK_CAPITAL || (!prefs.enabled && !prefs.tracksMacros())) return false;
+    return plan(vk,scalar==SK_ESCAPE ? 0 : scalar,keys);
+}
+
+namespace hook {
+namespace {
+HookEngine engine;
+HWND window=nullptr, foreground=nullptr;
+HHOOK keyboardHook=nullptr, mouseHook=nullptr;
+HWINEVENTHOOK focusHook=nullptr, foregroundHook=nullptr;
+std::wstring app;
+bool dirty=false, pending=false;
+
+void invalidate() {
+    engine.reset();
+    if (!pending) pending=PostMessageW(window,refreshMessage,0,0)!=FALSE;
+}
+void CALLBACK focusEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG, DWORD, DWORD) {
+    if (window && (event==EVENT_SYSTEM_FOREGROUND ||
+        (hwnd && GetAncestor(hwnd,GA_ROOT)==GetForegroundWindow()))) invalidate();
+}
+LRESULT CALLBACK mouse(int code, WPARAM message, LPARAM data) {
+    if (code==HC_ACTION) engine.mouse(message);
+    return CallNextHookEx(nullptr,code,message,data);
+}
+
+// LL callbacks run before the asynchronous state changes. Sample modifiers
+// explicitly; GetKeyboardState alone describes the companion's input queue.
+LRESULT CALLBACK keyboard(int code, WPARAM message, LPARAM data) {
+    if (code!=HC_ACTION) return CallNextHookEx(nullptr,code,message,data);
+    const auto &event=*reinterpret_cast<const KBDLLHOOKSTRUCT *>(data);
+    if (event.flags&LLKHF_INJECTED) {
+        if (event.dwExtraInfo!=hookTag && !(event.flags&LLKHF_UP) && !modifier(event.vkCode))
+            engine.reset();
+        return CallNextHookEx(nullptr,code,message,data);
+    }
+    if (GetForegroundWindow()!=foreground) invalidate();
+    if (!pending && foreground && !engine.prefs.excluded) {
+        BYTE keys[256]{};
+        for (int vk:{VK_SHIFT,VK_LSHIFT,VK_RSHIFT,VK_MENU,VK_LMENU,VK_RMENU,
+                     VK_CONTROL,VK_LCONTROL,VK_RCONTROL,VK_LWIN,VK_RWIN})
+            keys[vk]=static_cast<BYTE>((GetAsyncKeyState(vk)&0x8000)>>8);
+        keys[VK_CAPITAL]=GetKeyState(VK_CAPITAL)&1;
+        HKL layout=GetKeyboardLayout(GetWindowThreadProcessId(foreground,nullptr));
+        bool eat=engine.dispatch(event,keys,layout);
+        if (engine.toggled && !dirty)
+            dirty=PostMessageW(window,toggleMessage,0,0)!=FALSE;
+        auto &batch=engine.batch;
+        if (batch.count) {
+            const UINT sent=SendInput(batch.count,batch.events,sizeof(INPUT));
+            if (sent!=batch.count) {
+                engine.reset();
+                if (!sent) eat=false;
+            }
+        }
+        if (eat) return 1;
+    }
+    return CallNextHookEx(nullptr,code,message,data);
+}
+}
+
+void saveToggle() {
+    if (!dirty) return;
+    dirty=false;
+    engine.prefs.persistMode(app);
+}
+
+void refresh() {
+    if (!window) return;
+    saveToggle();
+    const HWND target=GetForegroundWindow();
+    const bool changedFocus=pending || target!=foreground;
+    if (!changedFocus && engine.prefs.version==revision()) return;
+    foreground=target;
+    auto path=processPath(foreground);
+    app=baseName(path);
+    auto prefs=Preferences::readForApp(app,path);
+    DWORD pid=0;
+    GetWindowThreadProcessId(foreground,&pid);
+    if (pid==GetCurrentProcessId() || app.empty()) prefs.excluded=true;
+    engine.focus(std::move(prefs),changedFocus);
+    pending=false;
+}
+
+void stop() {
+    if (keyboardHook) UnhookWindowsHookEx(keyboardHook);
+    if (mouseHook) UnhookWindowsHookEx(mouseHook);
+    if (focusHook) UnhookWinEvent(focusHook);
+    if (foregroundHook) UnhookWinEvent(foregroundHook);
+    if (window) RemovePropW(window,hookProperty);
+    keyboardHook=mouseHook=nullptr;
+    focusHook=foregroundHook=nullptr;
+    foreground=window=nullptr;
+    saveToggle();
+    engine.reset();
+}
+
+bool start(HWND owner) {
+    if (window) return true;
+    if (!SetPropW(owner,hookProperty,owner)) return false;
+    window=owner;
+    pending=true;
+    refresh();
+    auto module=GetModuleHandleW(nullptr);
+    focusHook=SetWinEventHook(EVENT_OBJECT_FOCUS,EVENT_OBJECT_FOCUS,nullptr,
+                             focusEvent,0,0,WINEVENT_OUTOFCONTEXT);
+    foregroundHook=SetWinEventHook(EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND,nullptr,
+                                  focusEvent,0,0,WINEVENT_OUTOFCONTEXT);
+    mouseHook=SetWindowsHookExW(WH_MOUSE_LL,mouse,module,0);
+    keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyboard,module,0);
+    if (keyboardHook && mouseHook && focusHook && foregroundHook) return true;
+    stop();
+    return false;
+}
+}
+}

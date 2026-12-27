@@ -1,0 +1,17 @@
+/build*/
+/out/
+__pycache__/
+.DS_Store
+*.o
+*.obj
+*.exe
+*.dll
+*.pdb
+*.dSYM/
+*.a
+*.lib
+*.user
+*.profraw
+/crash-*
+/timeout-*
+/leak-*

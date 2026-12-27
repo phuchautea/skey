@@ -1,0 +1,31 @@
+25.0-beta (Manganese)
+Z3 version 4.8.12 - 64 bit
+WARNING: (513,118): pattern does not contain any variable.
+WARNING: (522,66): pattern does not contain any variable.
+WARNING: (551,68): pattern does not contain any variable.
+WP exported 24 of 42 goals. Qed proved 18.
+unsat sk_make_edit_assert_rte_index_bound_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_mem_access_2_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_mem_access_3_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_mem_access_4_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_mem_access_5_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_mem_access_6_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_mem_access_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_signed_overflow_2_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_signed_overflow_3_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_signed_overflow_4_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_signed_overflow_5_Why3_Z3_4_8_12.why
+unsat sk_make_edit_assert_rte_signed_overflow_8_Why3_Z3_4_8_12.why
+unsat sk_make_edit_ensures_erase_bound_Why3_Z3_4_8_12.why
+unsat sk_make_edit_ensures_maximal_Why3_Z3_4_8_12.why
+unsat sk_make_edit_ensures_replaced_Why3_Z3_4_8_12.why
+unsat sk_make_edit_ensures_retained_Why3_Z3_4_8_12.why
+unsat sk_make_edit_ensures_size_Why3_Z3_4_8_12.why
+unsat sk_make_edit_loop_invariant_2_preserved_Why3_Z3_4_8_12.why
+unsat sk_make_edit_loop_invariant_3_preserved_Why3_Z3_4_8_12.why
+unsat sk_make_edit_loop_invariant_4_preserved_Why3_Z3_4_8_12.why
+unsat sk_make_edit_loop_invariant_established_Why3_Z3_4_8_12.why
+unsat sk_make_edit_loop_invariant_preserved_Why3_Z3_4_8_12.why
+unsat sk_make_edit_loop_variant_2_decrease_Why3_Z3_4_8_12.why
+unsat sk_make_edit_loop_variant_decrease_Why3_Z3_4_8_12.why
+WP offline verified 42/42 goals with Qed and Z3.

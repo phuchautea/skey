@@ -1,0 +1,11 @@
+Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)
+'SKey.reconstruct' depends on axioms: [propext, Quot.sound]
+'SKey.shortest' depends on axioms: [propext, Classical.choice, Quot.sound]
+'SKey.synchronized' depends on axioms: [propext, Quot.sound]
+'SKey.Trie.recognizes' depends on axioms: [propext, Quot.sound]
+'SKey.Trie.viable' depends on axioms: [propext, Quot.sound]
+'SKey.Trie.dead_persists' depends on axioms: [propext, Quot.sound]
+'SKey.Trie.render_restores' depends on axioms: [propext, Quot.sound]
+'SKey.Trie.render_preserves_prefix' depends on axioms: [propext, Quot.sound]
+'SKey.Trie.finish_restores' depends on axioms: [propext, Quot.sound]
+'SKey.Trie.finish_preserves' depends on axioms: [propext, Quot.sound]

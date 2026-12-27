@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>SKey · Cài đặt</title>
+<style>
+:root{
+ color-scheme:light;--ink:#131c2a;--label:#29384e;--secondary:#424f62;--accent:#007aff;
+ --material:linear-gradient(150deg,#f9fbffe8,#e8f1ffc4 58%,#fff9);--edge:#ffffffb5;
+ --panel:#ffffff54;--track:#23314a18;--selected:#fffffff0;--stroke:#18253a14;--ring:#1262da;
+ --shadow:0 22px 57px #05163445,0 7px 16px #08193715;--desktop:none;
+}
+:root[data-theme="dark"]{
+ color-scheme:dark;--ink:#f7f9ff;--label:#e5ecfa;--secondary:#c5d1e2;--accent:#0b84ff;
+ --material:linear-gradient(150deg,#252b35dd,#161d2cd2 60%,#152135b3);--edge:#ffffff3d;
+ --panel:#ffffff0e;--track:#0003;--selected:#ffffff36;--stroke:#ffffff21;--ring:#80b6ff;
+ --shadow:0 25px 60px #020b1e70,0 7px 16px #030f2420;--desktop:brightness(.55) saturate(.84);
+}
+*{box-sizing:border-box}
+html{background:#769ace}
+body{margin:0;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI Variable","Segoe UI",Inter,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+body:before{content:'';position:fixed;inset:0;background:center/cover url('data:image/svg+xml;base64,__DESKTOP__');filter:var(--desktop);z-index:-1}
+[hidden]{display:none!important}
+button,textarea{font:inherit;color:inherit;border:none;padding:0;background:none}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;user-select:none;letter-spacing:-.12px;border-radius:99px}
+button:hover:enabled{background-color:var(--track)}
+button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+button:active:enabled{transform:scale(.98)}
+button:disabled{opacity:.5;cursor:default}
+textarea{display:block;resize:none;width:100%;outline:none;caret-color:var(--accent);font:inherit}
+textarea::placeholder{color:var(--secondary);opacity:.78}
+svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.7;flex:none}
+h1,h2,p{margin:0}
+main{min-height:100svh;padding:20px 12px;display:grid;place-items:center;grid-template-columns:minmax(0,1fr)}
+.window{position:relative;width:min(382px,100%);border-radius:27px;box-shadow:var(--shadow),0 0 0 .5px #08173055,inset 0 1px 0 #ffffff25;
+ border:1px solid var(--edge);background:var(--material);-webkit-backdrop-filter:blur(32px) saturate(145%);backdrop-filter:blur(32px) saturate(145%)}
+header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:55px;padding:0 15px 0 19px}
+h1{font-size:14px;letter-spacing:-.35px;font-weight:650;grid-column:2}
+.dots{display:flex;gap:8px;align-items:center}
+.dots i{border-radius:50%;height:12px;width:12px;background:#ff5f57;box-shadow:inset 0 0 0 .5px #0002}
+.dots i:nth-child(2){background:#ffbd2e}.dots i:nth-child(3){background:#28c840}
+.circle{width:31px;height:31px;color:var(--label);background:var(--panel);box-shadow:0 1px 3px #051b4210,inset 0 0 0 .7px var(--edge)}
+#more{justify-self:end}
+#back{justify-self:start;margin-left:-4px}
+#home,.detail{padding:12px 25px 17px}
+.status{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px}
+h2{display:flex;align-items:center;gap:11px;font-weight:610;font-size:17px;letter-spacing:-.5px}
+h2 svg{width:25px;height:25px;stroke-width:1.55}
+.switch{display:block;padding:2.5px;background:#8a95a875;width:42px;transition:background .18s;box-shadow:inset 0 .5px 1px #0001;flex-shrink:0}
+.switch:after{content:'';display:block;width:23px;height:21px;border-radius:15px;background:#fff;box-shadow:0 1px 3px #0002,0 .5px 1px #0001;transition:transform .18s}
+.switch[aria-checked=true]{background:var(--accent)}
+.switch[aria-checked=true]:after{transform:translateX(14px)}
+.switch:enabled:hover{background-color:#7f8a9eaa}
+.switch[aria-checked=true]:enabled:hover{background-color:var(--accent);filter:brightness(1.07)}
+.segment{display:flex;background:var(--track);border-radius:99px;padding:3px;box-shadow:inset 0 1px 1px #0b183009}
+.segment button{flex:1;font-size:13px;font-weight:540;min-height:30px;color:var(--label)}
+.segment button[aria-pressed=true]{background:var(--selected);box-shadow:0 1px 4px #0d19271c,0 .5px 1px #0d19271a,inset 0 .7px 0 var(--edge);font-weight:610;color:var(--ink)}
+.field{background:var(--panel);box-shadow:inset 0 .7px 1.6px #08173512,inset 0 0 0 .7px var(--stroke),0 1px .6px #fff2;border-radius:17px;padding:15px 16px 12px;margin-top:16px}
+.field:focus-within{box-shadow:0 0 0 2px #2186fa87}
+#editor{height:55px;font-size:18px;letter-spacing:-.4px;line-height:1.45}
+.meta{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--secondary);min-height:23px;margin-top:3px}
+#example{font-size:12px;gap:8px;padding:2px 6px;margin-left:-5px}
+#example svg{width:15px;height:15px}
+#clear{width:23px;height:23px;margin-right:-3px}
+#clear svg{width:16px;height:16px}
+#home{padding:8px 24px 16px}
+.status h2 span{display:flex;flex-direction:column}
+.status h2 small{font-weight:430;font-size:11.5px;letter-spacing:.03px;color:var(--secondary)}
+#home .line{height:47px;font-size:14px;font-weight:500;letter-spacing:-.25px}
+#home .segment{width:52%}
+#home .segment button{min-height:27px}
+.shortcut{display:flex;align-items:center;gap:6px;color:var(--label);padding:5px 2px;font-size:12px}
+.shortcut svg{height:14px;width:14px;color:var(--secondary);margin-left:3px}
+.shortcut kbd{display:inline-grid;place-items:center;min-width:27px;padding:0 7px;border-radius:7px;height:24px;background:var(--panel);box-shadow:0 1px 1px #0a162826,inset 0 0 0 .7px var(--edge);font:500 12px/1 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;color:var(--label)}
+#home .line:last-child{border-top:1px solid var(--stroke);margin-top:10px;padding-top:10px}
+#tools{display:flex;gap:10px}
+#tools button{flex:1;border-radius:13px;height:44px;background:var(--panel);font-size:13px;font-weight:530;box-shadow:0 1px 2px #0618370d,inset 0 0 0 .6px var(--edge)}
+#tools button:hover{background:var(--selected)}
+#advanced{font-weight:550;justify-content:space-between;width:100%;min-height:36px}
+#advanced svg{transform:rotate(180deg)}
+#rulesSheet{gap:10px}
+#rulesSheet .segment button{font-size:12px}
+#typing,#keyboardHelp{min-height:0}
+#typing .field{margin-top:0}
+#typing .line{min-height:0}
+#methodLabel{color:var(--secondary);font-size:12px;font-weight:450}
+#keyboardHelp b{color:var(--label);display:block;font-size:14px;margin-bottom:5px}
+.detail{display:flex;flex-direction:column;min-height:288px;padding-bottom:25px;gap:16px}
+.line{display:flex;justify-content:space-between;align-items:center;gap:15px;font-weight:550;min-height:36px}
+.line label{display:flex;align-items:center;gap:6px}
+p{font-size:12.5px;line-height:1.5;color:var(--secondary)}
+.note{margin-top:auto;padding-top:13px;border-top:1px solid var(--stroke);font-size:12px}
+.note b{display:block;font-size:13px;color:var(--label);margin-bottom:4px}
+#guide{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px}
+.pair{display:flex;justify-content:space-between;border-radius:10px;background:var(--panel);height:32px;padding:0 13px}
+kbd{font:500 13px ui-monospace,Consolas,monospace;color:var(--secondary)}
+.pair b{font-size:15px;font-weight:570}
+#status{padding:0 24px 16px}
+@media(max-width:385px){
+ #home,.detail{padding-inline:17px}.dots{gap:6px}.dots i{width:10px;height:10px}
+ #tools button{font-size:12.5px;gap:6px}.line{font-size:13px}#home .segment{width:53%}#home .line{font-size:13px}#home{padding-inline:17px}
+.pair{padding-inline:10px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-transparency:reduce){
+ .window{background:#f2f4f7}:root[data-theme=dark] .window{background:#252931}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
+ <symbol id="keyboard" viewBox="0 0 24 24">
+  <rect x="1.5" y="4.5" width="21" height="15" rx="3"/>
+  <path stroke-width="1.9" d="M5.5 9h.1m4.2 0h.1m4.2 0h.1m4.2 0h.1M5.5 12.2h.1m4.2 0h.1m4.2 0h.1m4.2 0h.1"/>
+  <path d="M8.5 15.5h7"/>
+ </symbol>
+ <symbol id="chevron" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7" stroke-width="2.3"/></symbol>
+ <symbol id="dots" viewBox="0 0 24 24"><path d="M4.5 12h.1m7.4 0h.1m7.4 0h.1" stroke-width="3.4"/></symbol>
+ <symbol id="remove" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m8.5 8.5 7 7m0-7-7 7"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+ <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11" stroke-width="2"/></symbol>
+ <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5V19C5 18 9 18 12 20 15 18 19 18 22 19V5C19 4 15 4 12 6V20"/></symbol>
+ <symbol id="pen" viewBox="0 0 24 24"><path d="M13 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M8 16l3.5-.7L22 4.8 19.2 2 8.7 12.5zM17 4.3l2.8 2.8"/></symbol>
+</svg>
+<main>
+ <div class="window">
+  <header>
+   <div id="lights" class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+   <button id="back" class="circle" aria-label="Quay lại" hidden><svg><use href="#chevron"/></svg></button>
+   <h1 id="title">SKey</h1>
+   <button id="more" class="circle" aria-label="Tùy chọn" title="Tùy chọn"><svg><use href="#dots"/></svg></button>
+  </header>
+  <section id="home">
+   <div class="status">
+    <h2 id="vietnamese"><svg><use href="#keyboard"/></svg><span>Tiếng Việt<small>Unicode</small></span></h2>
+    <button id="enabled" class="switch" role="switch" aria-checked="true" aria-label="Tiếng Việt" disabled></button>
+   </div>
+   <div class="line">Kiểu gõ
+    <div class="segment" role="group" aria-label="Kiểu gõ">
+     <button id="telex" aria-pressed="true" disabled>Telex</button>
+     <button id="vni" aria-pressed="false" disabled>VNI</button>
+    </div>
+   </div>
+   <div class="line">Đặt dấu
+    <div class="segment" role="group" aria-label="Vị trí dấu thanh">
+     <button id="classic" title="Hòa, khỏe, thủy" aria-pressed="true" disabled>Hòa</button>
+     <button id="modern" title="Hoà, khoẻ, thuỷ" aria-pressed="false" disabled>Hoà</button>
+    </div>
+   </div>
+   <div class="line">Đổi bàn phím
+    <button id="shortcut" class="shortcut" title="Phím chuyển mặc định của hệ điều hành">
+     <kbd id="modifier">⌃</kbd><kbd>Space</kbd><svg><use href="#external"/></svg>
+    </button>
+   </div>
+  </section>
+  <section class="detail" id="keyboardHelp" hidden>
+   <p><b>Windows · Win + Space</b>Giữ phím Windows rồi nhấn Space để chuyển qua các bàn phím đã cài.</p>
+   <p><b>macOS · Control + Space</b>Phím mặc định để trở về nguồn nhập trước. Bạn có thể đổi trong Cài đặt hệ thống → Bàn phím → Phím tắt → Nguồn đầu vào.</p>
+   <p class="note">Đây là phím tắt của hệ điều hành. Cần có ít nhất hai nguồn nhập. Bản web chỉ mô phỏng bảng điều khiển.</p>
+  </section>
+  <section class="detail" id="typing" hidden>
+   <div class="line"><span id="methodLabel"></span></div>
+   <div class="field">
+    <textarea id="editor" aria-label="Gõ thử" placeholder="Gõ thử…" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" disabled></textarea>
+    <div class="meta">
+     <button id="example" title="Thử ví dụ" disabled><span id="keys">tieengs Vieejt</span><svg><use href="#arrow"/></svg>tiếng Việt</button>
+     <button id="clear" title="Xóa nội dung" aria-label="Xóa nội dung" hidden><svg><use href="#remove"/></svg></button>
+    </div>
+   </div>
+   <p>Chọn bàn phím hệ thống tiếng Anh khi thử gõ. Mọi phím trong ô này được xử lý trên thiết bị.</p>
+  </section>
+  <section class="detail" id="preferences" hidden>
+   <div id="tools">
+    <button id="tryTyping"><svg><use href="#pen"/></svg>Gõ thử</button>
+    <button id="reference"><svg><use href="#book"/></svg>Bảng phím</button>
+   </div>
+   <button id="advanced">Quy tắc gõ<svg><use href="#chevron"/></svg></button>
+   <div class="line"><span id="restoreLabel">Khôi phục từ bằng Esc</span>
+    <button id="restore" class="switch" role="switch" aria-checked="true" aria-labelledby="restoreLabel"></button>
+   </div>
+   <div><div class="line">Giao diện</div>
+    <div class="segment" role="group" aria-label="Giao diện">
+     <button id="system" aria-pressed="true">Hệ thống</button>
+     <button id="light" aria-pressed="false">Sáng</button>
+     <button id="dark" aria-pressed="false">Tối</button>
+    </div>
+   </div>
+   <p class="note"><b>SKey 0.5.0 · Bản xem thử</b>Tùy chọn chỉ áp dụng cho bản web. Đóng trang để xóa nội dung gõ thử.</p>
+  </section>
+  <section class="detail" id="rulesSheet" hidden>
+   <div class="segment" role="group" aria-label="Biến thể Telex">
+    <button id="standard" aria-pressed="true">Telex</button>
+    <button id="simple1" aria-pressed="false">Đơn giản 1</button>
+    <button id="simple2" aria-pressed="false">Đơn giản 2</button>
+   </div>
+   <p id="ruleHint"></p>
+   <div class="line"><span id="freeToneLabel">Đặt dấu tự do</span>
+    <button id="freeTone" class="switch" role="switch" aria-checked="true" aria-labelledby="freeToneLabel"></button>
+   </div>
+   <div class="line"><span id="spellLabel">Kiểm tra chính tả</span>
+    <button id="spell" class="switch" role="switch" aria-checked="true" aria-labelledby="spellLabel"></button>
+   </div>
+   <div class="line"><span id="autoRestoreLabel">Khôi phục phím khi sai</span>
+    <button id="autoRestore" class="switch" role="switch" aria-checked="true" aria-labelledby="autoRestoreLabel"></button>
+   </div>
+   <div class="line"><span id="fjwzLabel">Cho f, j, w, z làm phụ âm</span>
+    <button id="fjwz" class="switch" role="switch" aria-checked="false" aria-labelledby="fjwzLabel"></button>
+   </div>
+  </section>
+  <section class="detail" id="referenceSheet" hidden>
+   <div id="guide"></div>
+   <p id="guideHint">Chọn một tổ hợp để gõ thử.</p>
+  </section>
+  <p id="status" role="status" hidden></p>
+ </div>
+</main>
+<script>
+__SCRIPT__
+</script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+"""Independent output fixtures. Compare full UTF-8 output including boundaries."""
+import sys
+from subprocess import run
+from unicodedata import normalize
+
+def cases(mode):
+    # Use explicit expected forms as an independent oracle for the NFC table.
+    vowels = [
+        ('a', 'a', 'aáàảãạ'), ('aw','a8','ăắằẳẵặ'), ('aa','a6','âấầẩẫậ'),
+        ('e','e','eéèẻẽẹ'), ('ee','e6','êếềểễệ'), ('i','i','iíìỉĩị'),
+        ('o','o','oóòỏõọ'), ('oo','o6','ôốồổỗộ'), ('ow','o7','ơớờởỡợ'),
+        ('u','u','uúùủũụ'), ('uw','u7','ưứừửữự'), ('y','y','yýỳỷỹỵ')]
+    for telex, vni, outputs in vowels:
+        key = (telex, vni)[mode]
+        for suffix, expected in zip([''] + list(('sfrxj', '12345')[mode]), outputs):
+            yield key + suffix, expected
+            yield key.upper() + suffix.upper(), expected.upper()
+    common = [
+        ('Tooi yeeu tieengs Vieetj!', 'To6i ye6u tie61ng Vie65t!', 'Tôi yêu tiếng Việt!'),
+        ('dd', 'd9', 'đ'), ('DD', 'D9', 'Đ'), ('DDawngj', 'D9a85ng', 'Đặng'),
+        ('dduowngf', 'd9uo7ng2', 'đường'), ('nguowif', 'nguo7i2', 'người'),
+        ('nghieeng', 'nghie6ng', 'nghiêng'), ('truowngf', 'truo7ng2', 'trường'),
+        ('DDieejn Bieen Phur', 'D9ie65n Bie6n Phu3', 'Điện Biên Phủ'),
+        ('quas', 'qua1', 'quá'), ('quawng', 'qua8ng', 'quăng'),
+        ('qusa', 'qu1a', 'quá'), ('qusaf', 'qu1a2', 'quà'),
+        ('gisa', 'gi1a', 'giá'), ('gisaf', 'gi1a2', 'già'),
+        ('GIxA', 'GI4A', 'GIÃ'), ('QUJsA', 'QU51A', 'QUÁ'),
+        ('nguwoif', 'ngu7oi2', 'người'), ('ruwouj', 'ru7ou5', 'rượu'),
+        ('tuwoi', 'tu7oi', 'tươi'), ('luwois', 'lu7oi1', 'lưới'),
+        ('thuowr', 'thuo73', 'thuở'), ('huow', 'huo7', 'huơ'),
+        ('thuowng', 'thuo7ng', 'thương'), ('huowngs', 'huo7ng1', 'hướng'),
+        ('qusy', 'qu1y', 'quý'), ('ngoaos', 'ngoao1', 'ngoáo'),
+        ('khoeof', 'khoeo2', 'khoèo'), ('khuow', 'khuo7', 'khuơ'),
+        ('cooocs', 'cooc1', 'coóc'), ('xooong', 'xoong', 'xoong'),
+        ('bafcs', 'ba2c1', 'bác'), ('bafc!', 'ba2c!', ('bafc!', 'ba2c!')[mode]),
+        ('gif', 'gi2', 'gì'), ('giowsi', 'gio71i', 'giới'),
+        ('hoaf', 'hoa2', 'hòa'), ('hoafn', 'hoa2n', 'hoàn'),
+        ('khuyeens', 'khuye6n1', 'khuyến'), ('tuyeetj', 'tuye65t', 'tuyệt'),
+        ('baws', 'ba81', 'bắ'), ('ddoongj', 'd9o6ng5', 'động'),
+        ('dduowcj', 'd9uo7c5', 'được'), ('ruwowuj', 'ru7o7u5', 'rượu'),
+        ('asf', 'a12', 'à'), ('asz', 'a10', 'a'), ('as\b', 'a1\b', ''),
+        ('aasn\b\x1b', 'a61n\b\x1b', 'ấ'), ('as\bb', 'a1\bb', 'b'),
+        ('as🚀dd', 'a1🚀d9', 'á🚀đ'), ('b'*32 + 'as', 'b'*32 + 'as', 'b'*32 + 'as'),
+        ('\tAAS\r', '\tA61\r', '\tẤ\r')]
+    for triple in common:
+        yield triple[mode], triple[-1]
+    if mode == 0:
+        yield from [('w','ư'),('W','Ư'),('ww','w'),('WW','W'),('uww','uw'),
+                    ('message','message'), ('search street whisker','search street whisker'),
+                    ('swift software Telex','swift software Telex'),
+                    ('moonlight engine compute','moonlight engine compute'),
+                    ('swiftUI clang','swiftUI clang'), ('bafc','bafc'),
+                    ('bafc!bafcs', 'bafc!bác'), ('dday','đay'),
+                    ('google.com', 'google.com'), ('momo mono', 'momo mono'),
+                    ('iaw','iaw'),('niaw','niaw'),('beaw','beaw'),
+                    ('iaw\b','ia'), ('iaw\bs','ía'), ('ddd','dd'),('aaa','aa'),
+                    ('ass','as'),('tieesng','tiếng'), ('dduwowngf','đường'),
+                    ('giuwax','giữa'), ('vieetj\x1b','vieetj'), ('as\x1bs','ass')]
+    else:
+        yield from [('123456789','123456789'),('d9a8ng5','đặng'),('tie6ng1','tiếng'),
+                    ('Vie65t\x1b','Vie65t'),('A11','A1')]
+
+def orthography(mode, modern):
+    # Include early tone keys on a partially formed vowel pair.
+    for raw, left, right in [('hoa', 'oóòỏõọ', 'aáàảãạ'),
+                             ('khoe', 'oóòỏõọ', 'eéèẻẽẹ'),
+                             ('thuy', 'uúùủũụ', 'yýỳỷỹỵ')]:
+        for tone, key in enumerate(('sfrxj', '12345')[mode], 1):
+            target = raw[:-1] + right[tone] if modern else raw[:-2] + left[tone] + raw[-1]
+            for keys in [raw + key, raw[:-1] + key + raw[-1]]:
+                yield keys, target
+                yield keys.upper(), target.upper()
+    for telex, vni, text in [
+        ('hoafn', 'hoa2n', 'hoàn'), ('quys','quy1','quý'), ('qusy','qu1y','quý'),
+        ('troif', 'troi2', 'tròi'), ('thuyr','thuy3','thuỷ' if modern else 'thủy'),
+        ('khoefn','khoe2n','khoèn'), ('thuyeenf','thuye6n2','thuyền'),
+        ('hoafz', 'hoa20','hoa'), ('hoaf\x1b','hoa2\x1b', ('hoaf','hoa2')[mode])]:
+        yield (telex, vni)[mode], text
+
+def test(exe, mode, modern):
+    pairs = list(cases(mode)) if not modern else []
+    pairs.extend(orthography(mode, modern))
+    inputs = ''.join(s + '\n' for s, _ in pairs)
+    flags = ['--modern'] if modern else []
+    data = run([exe, ('--telex','--vni')[mode], *flags], input=inputs.encode(), capture_output=True, check=True)
+    lines = data.stdout.decode('utf8').split('\n')
+    if len(lines) != len(pairs) + 1 or lines[-1]:
+        raise RuntimeError('Lost or duplicated a boundary')
+    errors = [ascii((key, exp, got)) for (key, exp), got in zip(pairs, lines)
+              if got != exp or got != normalize('NFC', got)]
+    if errors:
+        raise SystemExit('\n'.join(errors))
+    print(('Telex','VNI')[mode], 'modern' if modern else 'traditional', len(pairs), 'cases passed')
+for m in (0,1):
+    for style in (False, True):
+        test(sys.argv[1], m, style)

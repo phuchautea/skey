@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="base" x2=".8" y2="1">
+      <stop stop-color="#e8f3ff"/><stop offset=".34" stop-color="#a3c6ed"/><stop offset=".65" stop-color="#6f97d8"/><stop offset="1" stop-color="#163355"/>
+    </linearGradient>
+    <linearGradient id="deep" x1=".08" y1=".2" x2=".96" y2=".85">
+      <stop stop-color="#061d53"/><stop offset=".43" stop-color="#123f8d"/><stop offset=".8" stop-color="#3d79d5"/><stop offset="1" stop-color="#96d0ff"/>
+    </linearGradient>
+    <linearGradient id="wash" x1=".18" y1=".22" x2=".74" y2=".58">
+      <stop stop-color="#bcdaf9"/><stop offset=".55" stop-color="#6198ee"/><stop offset="1" stop-color="#d7f6ff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".04" y1=".73" x2=".2" y2=".18">
+      <stop stop-color="#0c2346"/><stop offset=".61" stop-color="#2b5094"/><stop offset="1" stop-color="#82bcff"/>
+    </linearGradient>
+    <linearGradient id="edge" x1=".35" y1=".06" x2=".48" y2="1">
+      <stop stop-color="#fbffff"/><stop offset=".25" stop-color="#8fc6ff" stop-opacity=".8"/><stop offset=".78" stop-color="#c7efff" stop-opacity=".08"/>
+    </linearGradient>
+    <linearGradient id="crest" x1=".6" y1=".19" x2=".96" y2=".83">
+      <stop stop-color="#95d4ff"/><stop offset=".46" stop-color="#427adb"/><stop offset="1" stop-color="#152b68"/>
+    </linearGradient>
+    <radialGradient id="air" cx=".14" cy=".04" r=".75">
+      <stop stop-color="#f8fdff" stop-opacity=".63"/><stop offset=".7" stop-color="#c9e0f8" stop-opacity=".08"/><stop offset="1" stop-color="#d0e6fc" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shine" cx=".92" cy=".08" r=".8">
+      <stop stop-color="#bdfaff" stop-opacity=".47"/><stop offset="1" stop-color="#7588ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="reflection" cx=".97" cy=".97" r=".64">
+      <stop stop-color="#cebeff" stop-opacity=".74"/><stop offset="1" stop-color="#6581ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#base)" d="M0 0H900V620H0Z"/>
+  <path fill="url(#wash)" d="M-10 474C256 433 274 206 485 83Q649 -14 808 -26H-10Z"/>
+  <path fill="url(#deep)" d="M-10 321C221 296 330 -40 728 -16C204 84 652 554 -10 668Z"/>
+  <path fill="url(#edge)" d="M-10 323C249 289 294 6 728 -16C340 -16 279 285 -10 431Z"/>
+  <path fill="url(#fold)" d="M-10 555C322 452 278 -29 774 -20C257 34 583 513 53 668H-10Z"/>
+  <path fill="url(#crest)" d="M920 25C653 107 717 581 112 630H920Z"/>
+  <path fill="url(#edge)" d="M913 27C696 103 679 580 125 630C730 563 595 104 913 27Z"/>
+  <path fill="url(#deep)" d="M912 226C760 256 724 536 437 631H912Z"/>
+  <path fill="url(#edge)" d="M916 224C712 280 771 565 415 635C736 532 702 240 916 224Z"/>
+  <path fill="url(#air)" d="M0 0H900V620H0Z"/>
+  <path fill="url(#shine)" d="M0 0H900V620H0Z"/>
+  <path fill="url(#reflection)" d="M0 0H900V620H0Z"/>
+</svg>

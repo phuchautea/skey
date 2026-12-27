@@ -1,0 +1,87 @@
+{
+  "method": "telex",
+  "xkey": "ee58205e94e55cc68cd9e14d15aa367b679482d2",
+  "xkey_sha256": "66afa0dcd2405f84cb952cb1b31e2999c1c008f0fdeeddc0bfc09a82eb294277",
+  "corpus_sha256": "cb379cd21ba4eeb87021899d6c4701292ae13a880d124575f1fe88996ed321ef",
+  "skey_sha256": "c09e07831865d6f0a67325c338037669c828cb782a7c05144020a43acca32ed8",
+  "harness_sha256": "761463a42f4b8eb77c03adbf02996fb784db7c366d6b907f2964cf3ca40cccea",
+  "swift": "Swift version 6.1.2 (swift-6.1.2-RELEASE)",
+  "c": "clang version 17.0.0 (https://github.com/swiftlang/llvm-project.git bb511dfa7c889bf054eff34192ffc1f97278dd7f)",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "rows": 8046,
+  "keys": 66282,
+  "accuracy": {
+    "transform": {
+      "rows": 401,
+      "same": 398,
+      "xkey": 400,
+      "skey": 401,
+      "both": 400
+    },
+    "restore_raw": {
+      "rows": 7217,
+      "same": 6006,
+      "xkey": 5895,
+      "skey": 7084,
+      "both": 5893
+    },
+    "cancel_keep_composed": {
+      "rows": 66,
+      "same": 66,
+      "xkey": 66,
+      "skey": 66,
+      "both": 66
+    },
+    "keep_as_typed": {
+      "rows": 362,
+      "same": 359,
+      "xkey": 359,
+      "skey": 362,
+      "both": 359
+    }
+  },
+  "timing": {
+    "xkey-word": {
+      "keys": 20000,
+      "checksum": 827805864,
+      "min_ns": 3871.70905,
+      "median_ns": 4170.8461,
+      "max_ns": 7015.4994
+    },
+    "skey-word": {
+      "keys": 20000,
+      "checksum": 3261171138,
+      "min_ns": 45.6514,
+      "median_ns": 66.8406,
+      "max_ns": 175.86695
+    },
+    "xkey-corpus": {
+      "keys": 66282,
+      "checksum": 1201092020,
+      "min_ns": 4545.118976494373,
+      "median_ns": 5496.718143689086,
+      "max_ns": 7844.907893545759
+    },
+    "xkey-prepared-override": {
+      "keys": 66282,
+      "checksum": 1201092020,
+      "min_ns": 2693.029630970701,
+      "median_ns": 2928.176714643493,
+      "max_ns": 5483.639027186869
+    },
+    "skey-corpus": {
+      "keys": 66282,
+      "checksum": 1425711065,
+      "min_ns": 44.800217253553,
+      "median_ns": 74.6873661024109,
+      "max_ns": 90.39532603120003
+    },
+    "xkey-prepared": {
+      "keys": 66282,
+      "checksum": 1201092020,
+      "min_ns": 7075.685495307926,
+      "median_ns": 7417.924021604659,
+      "max_ns": 10419.643628737816
+    }
+  }
+}

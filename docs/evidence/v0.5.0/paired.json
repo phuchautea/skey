@@ -1,0 +1,39 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "sha256": [
+    "de574f4637890ad23f30208dcd56f91e89cbcceef41eafa5af6cfa63fe7c37c4",
+    "de574f4637890ad23f30208dcd56f91e89cbcceef41eafa5af6cfa63fe7c37c4"
+  ],
+  "pairs": 12,
+  "affinity": [
+    3
+  ],
+  "metric": "median of 11 timed batches in each process, ns/key",
+  "cases": {
+    "Boundary": {
+      "before_ns": 39.7,
+      "after_ns": 40.254999999999995,
+      "median_pair_delta_pct": -3.64
+    },
+    "Telex": {
+      "before_ns": 76.22,
+      "after_ns": 72.56,
+      "median_pair_delta_pct": 1.22
+    },
+    "VNI": {
+      "before_ns": 78.09,
+      "after_ns": 76.09,
+      "median_pair_delta_pct": -7.44
+    },
+    "Undo": {
+      "before_ns": 69.56,
+      "after_ns": 65.965,
+      "median_pair_delta_pct": -3.45
+    },
+    "Overflow": {
+      "before_ns": 75.675,
+      "after_ns": 81.655,
+      "median_pair_delta_pct": -1.05
+    }
+  }
+}

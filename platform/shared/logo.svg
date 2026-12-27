@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 16 16">
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#1C1F26" stop-opacity=".96"/>
+      <stop offset="1" stop-color="#0E1117" stop-opacity=".98"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx=".34" cy="0" r=".74" gradientTransform="matrix(1 0 0 .64 0 0)">
+      <stop stop-color="#F6FCFF" stop-opacity=".35"/>
+      <stop offset=".27" stop-color="#BFCDE9" stop-opacity=".17"/>
+      <stop offset="1" stop-color="#869DFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="depth" cx=".72" cy="1" r=".67" gradientTransform="matrix(1 0 0 .59 0 .41)">
+      <stop stop-color="#96E8FF" stop-opacity=".33"/>
+      <stop offset=".35" stop-color="#759DFF" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#737CFE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1=".3" y1="0" x2=".7" y2="1">
+      <stop stop-color="#FFF" stop-opacity=".8"/>
+      <stop offset=".14" stop-color="#FFF" stop-opacity=".28"/>
+      <stop offset=".58" stop-color="#FFF" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#B0F3FF" stop-opacity=".55"/>
+    </linearGradient>
+    <filter id="bloom" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation=".55"/>
+    </filter>
+  </defs>
+  <path fill="url(#face)" d="M6 0H10C14.5 0 16 1.5 16 6V10C16 14.5 14.5 16 10 16H6C1.5 16 0 14.5 0 10V6C0 1.5 1.5 0 6 0Z"/>
+  <path fill="url(#sheen)" d="M6 0H10C14.5 0 16 1.5 16 6V10C16 14.5 14.5 16 10 16H6C1.5 16 0 14.5 0 10V6C0 1.5 1.5 0 6 0Z"/>
+  <path fill="url(#depth)" d="M6 0H10C14.5 0 16 1.5 16 6V10C16 14.5 14.5 16 10 16H6C1.5 16 0 14.5 0 10V6C0 1.5 1.5 0 6 0Z"/>
+  <path fill="none" stroke="url(#rim)" stroke-width="0.18" transform="translate(0.09 0.09) scale(0.98875)" d="M6 0H10C14.5 0 16 1.5 16 6V10C16 14.5 14.5 16 10 16H6C1.5 16 0 14.5 0 10V6C0 1.5 1.5 0 6 0Z"/>
+  <g opacity=".25" filter="url(#bloom)"><path fill="none" stroke="#B6F4FF" stroke-width="2.42" stroke-linecap="round" stroke-linejoin="round" d="M10.85 4.96C10.27 4.12 9.22 3.72 8 3.72C6.18 3.72 5.02 4.58 5.02 5.82C5.02 8.82 11.18 7.03 11.18 10.14C11.18 11.44 9.87 12.28 8 12.28C6.55 12.28 5.35 11.74 4.8 10.74"/></g>
+  <path fill="none" stroke="#FFF" stroke-width="2.42" stroke-linecap="round" stroke-linejoin="round" d="M10.85 4.96C10.27 4.12 9.22 3.72 8 3.72C6.18 3.72 5.02 4.58 5.02 5.82C5.02 8.82 11.18 7.03 11.18 10.14C11.18 11.44 9.87 12.28 8 12.28C6.55 12.28 5.35 11.74 4.8 10.74"/>
+</svg>

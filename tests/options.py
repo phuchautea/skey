@@ -1,0 +1,28 @@
+"""End-to-end CLI output for optional policies. Test the word boundary too."""
+import subprocess
+import sys
+
+cases = [
+    ('', 'W w tw thw tws aw uw ow uow []{}', 'Ư ư tư thư tứ ă ư ơ ươ []{}'),
+    ('--simple1', 'W w tw thw tws aw uw ow uow []{}', 'W w tw thw tws ă ư ơ ươ []{}'),
+    ('--simple2', 'W w tw thw tws aw uw ow uow []{}', 'W w tư thư tứ ă ư ơ ươ []{}'),
+    ('--simple1', 'tieengs Vieetj thuw wow', 'tiếng Việt thư wow'),
+    ('--simple2 --modern', 'tieengs Vieetj Hoaf', 'tiếng Việt Hoà'),
+    ('--strict', 'bans basn bawnf bawfn tieengs tieesng', 'bans bán bawnf bằn tieengs tiếng'),
+    ('--vni --strict', 'ban1 ba1n', 'ban1 bán'),
+    ('--fjwz', 'fas jas was zas FAS fwngf', 'fá já wá zá FÁ fừng'),
+    ('--vni --fjwz', 'fa1 ja1 wa1 za1', 'fá já wá zá'),
+    ('--fjwz --simple1', 'was wuw fwngf', 'wá wư fwngf'),
+    ('--no-restore', 'bafc, basq fas', 'bàc, báq fas'),
+    ('--no-spell', 'bafc, basq fas', 'bàc, báq fá'),
+    ('--no-spell --no-restore', 'fas\x1b bafc\x1b', 'fas bafc'),
+    ('--no-restore --strict', 'basn basn\x1b', 'bán basn'),
+    ('--simple2', 'tws\buw tws\x1b', 'tư tws'),
+    ('--simple1 --no-spell', 'b' * 32 + 's as', 'b' * 32 + 's á'),
+    ('--vni --no-restore', 'ba2c, ba2c1', 'bàc, bác'),
+]
+for flags, raw, expected in cases:
+    out = subprocess.check_output([sys.argv[1], *flags.split()], input=raw.encode()).decode()
+    if out != expected:
+        raise ValueError((flags, raw, out, expected))
+print(f'{len(cases)} optional-policy fixtures passed')

@@ -1,0 +1,551 @@
+import Foundation
+
+/// Model a client that only sees key events. Never inspect the engine's word
+/// or reconstruct an expected edit from the C state.
+private final class Editor {
+    let engine: HookEngine
+    var document = ""
+    var selection = ""
+    var selectionChecks = 0
+    var selectionReadable = true
+    var role: String?
+    var output: [HookEngine.Stroke] = []
+    var toggles = 0
+    var reject = false
+
+    init(_ prefs: KeyboardPreferences = KeyboardPreferences(), app: String = "") {
+        engine = HookEngine(prefs, app: AppIdentity(id: app))
+        engine.toggle = { [weak self] in self?.toggles += 1 }
+    }
+
+    private func deliver(_ scalar: UInt32) {
+        if scalar == 8 {
+            if selection.isEmpty { document.removeLast() }
+        } else if scalar != 27 {
+            document.unicodeScalars.append(Unicode.Scalar(scalar)!)
+        }
+        selection = ""
+    }
+
+    @discardableResult
+    func send(_ event: HookEngine.Input, tag: Int64 = 0, injected: Bool = false) -> Bool {
+        engine.handle(event, userData: tag, injected: injected, hasCompletion: {
+            selectionChecks += 1
+            return engine.quirks.hasCompletion(selectionLength: selectionReadable ? selection.utf16.count : nil,
+                                               role: role, subrole: nil)
+        }) { batch in
+            guard !reject else { return false }
+            output += batch
+            for stroke in batch {
+                switch stroke {
+                case .backspace: deliver(8)
+                case .unicode(let units):
+                    let text = String(decoding: units, as: UTF16.self)
+                    precondition(text.unicodeScalars.count == 1 && text.utf16.elementsEqual(units))
+                    selection = ""
+                    document += text
+                case .delimiter:
+                    guard case let .down(_, _, scalar?, _) = event else { fatalError("Missing delimiter") }
+                    deliver(scalar)
+                }
+            }
+            return true
+        }
+    }
+
+    func type(_ input: String) {
+        for scalar in input.unicodeScalars {
+            let key = scalar.value
+            let code: UInt16
+            switch key {
+            case 8: code = 51
+            case 9: code = 48
+            case 13: code = 36
+            case 27: code = 53
+            default: code = 0
+            }
+            let handled = send(.down(code: code, flags: 0, scalar: key))
+            if !handled { deliver(key) }
+            precondition(send(.up(code)) == handled)
+        }
+    }
+}
+
+@main
+struct Smoke {
+    private static func testPreferences() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("settings.json")
+        let store = PreferenceStore(file: file)
+        var loaded = try store.load()
+        precondition(loaded == KeyboardPreferences())
+        var next = KeyboardPreferences(method: UInt8(SK_VNI), escapeRestores: false, appearance: 2)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = #"{"method":1,"enabled":true,"escapeRestores":false,"appearance":2}"#
+        try Data(old.utf8).write(to: file)
+        loaded = try store.load()
+        precondition(loaded == next)
+        precondition(loaded.autoUpdate)
+        next.autoUpdate = false
+        next.modern = true
+        try store.save(next)
+        let peer = PreferenceStore(file: file)
+        loaded = try peer.load()
+        precondition(loaded == next)
+
+        let partial = #"{"custom":{"macros":{"bt":"Biết"},"remembered":{"org.editor":true}}}"#
+        try Data(partial.utf8).write(to: file, options: .atomic)
+        precondition((try? peer.save(next)) == nil) // stale snapshot
+        var migrated = try store.load()
+        precondition(migrated.custom.macros == ["bt": "Biết"] && migrated.custom.spell)
+        migrated.custom.toggle = .cleared
+        migrated.custom.restore = KeyChord.capture(code: 111, modifiers: 0, characters: "")!
+        try store.save(migrated)
+        loaded = try peer.load()
+        precondition(loaded == migrated && loaded.custom.remembered["org.editor"] == true)
+        precondition(loaded.custom.restore.title == "F12" && !loaded.custom.toggle.matches(49, 5))
+        let definitions = try Data(contentsOf: file)
+        migrated.custom.remembered["org.editor"] = false
+        try store.save(migrated)
+        let unchanged = try Data(contentsOf: file)
+        loaded = try peer.load()
+        precondition(definitions == unchanged && loaded == migrated)
+        for bad in ["invalid", #"{"method":99}"#, #"{"custom":{"macros":null}}"#] {
+            try Data(bad.utf8).write(to: file, options: .atomic)
+            precondition((try? store.load()) == nil)
+            precondition((try? store.save(next)) == nil)
+            let intact = try Data(contentsOf: file)
+            precondition(intact == Data(bad.utf8))
+        }
+        try Data(partial.utf8).write(to: file, options: .atomic)
+        loaded = try store.load()
+        precondition(loaded.custom.macros["bt"] == "Biết")
+        loaded.modern.toggle()
+        try store.save(loaded)
+
+        loaded.custom.toggle = KeyChord.capture(code: KeyChord.modifiersOnly, modifiers: 5, characters: "")!
+        try store.save(loaded)
+        let saved = try peer.load()
+        precondition(saved == loaded && loaded.custom.toggle.title == "⌃⇧")
+    }
+
+    private static func testModes() {
+        var p = KeyboardPreferences(method: UInt8(SK_TELEX))
+        precondition(p.rules == 0)
+        let editor = AppIdentity(id: "org.editor")
+        let game = AppIdentity(id: "org.game", isGame: true)
+        precondition(AppIdentity.game(category: "public.app-category.action-games", path: nil))
+        precondition(AppIdentity.game(category: nil, path: "/Users/u/SteamApps/common/T/App.app"))
+        precondition(!AppIdentity.game(category: "public.app-category.music", path: nil))
+        p.custom.remember = true
+        p.toggle(in: editor)
+        precondition(!p.resolved(in: editor).enabled && p.enabled)
+        p.custom.expand = true
+        p.custom.expandEnglish = true
+        precondition(p.mode(in: game) == .exclude && !p.resolved(in: game).custom.expand)
+        p.custom.modes[game.id] = .vietnamese
+        precondition(p.resolved(in: game).enabled)
+        p.custom.modes[game.id] = .english
+        p.toggle(in: game)
+        precondition(!p.resolved(in: game).enabled && p.resolved(in: game).custom.expand)
+        p.custom.modes[game.id] = nil
+        p.custom.detectGames = false
+        precondition(p.resolved(in: game).enabled)
+        p.custom.remember = false
+        precondition(p.resolved(in: editor).enabled)
+        precondition(p.custom.toggle.matches(49, KeyChord.control | KeyChord.shift))
+        precondition(!p.custom.toggle.matches(49, KeyChord.control))
+
+        for id in ["com.apple.iphonesimulator", "com.microsoft.rdc.macos", "com.vmware.fusion",
+                   "com.parallels.desktop.console", "org.virtualbox.app.VirtualBoxVM", "com.utmapp.UTM",
+                   "com.teamviewer.TeamViewer", "com.anydesk.anydesk", "com.rustdesk.RustDesk",
+                   "com.realvnc.vncviewer", "com.parsec.www", "com.moonlight-stream.Moonlight"] {
+            let remote = AppIdentity(id: id)
+            var rules = p
+            precondition(rules.mode(in: remote) == .exclude && !rules.resolved(in: remote).custom.expand)
+            let native = Editor(rules, app: id)
+            native.type("as")
+            precondition(native.document == "as" && native.output.isEmpty)
+            rules.custom.modes[id] = .vietnamese
+            let override = Editor(rules, app: id)
+            override.type("as")
+            precondition(override.document == "á")
+        }
+
+        func result(_ input: String) -> String {
+            let target = Editor(p)
+            target.type(input)
+            return target.document
+        }
+        p.custom.simple = 1
+        precondition(result("w tw uw ") == "w tw ư ")
+        p.custom.simple = 2
+        precondition(result("w tw uw ") == "w tư ư ")
+        p.custom.simple = 0
+        p.custom.restoreInvalid = false
+        precondition(result("bafc,") == "bàc,")
+        p.custom.restoreInvalid = true
+        p.custom.spell = false
+        precondition(result("bafc,") == "bàc,")
+        p.custom.spell = true
+        p.custom.freeTone = false
+        precondition(result("bans ") == "bans ")
+        p.custom.freeTone = true
+        p.custom.fjwz = true
+        precondition(result("fas ") == "fá ")
+    }
+
+    private static func testMacros() throws {
+        let file = "\u{feff}# note\r\n[EVKey]\r\n; hi\r\nAS:bỏ\r\nas=Đã sửa 🚀\r\nT1\tmột\\nhai\r\n3D:C:\\\\Docs"
+        let macros = try MacroFile.imported(Data(file.utf8), into: [:])
+        precondition(macros == ["as": "Đã sửa 🚀", "t1": "một\nhai", "3d": "C:\\Docs"])
+        let exported = try MacroFile.imported(MacroFile.exported(macros), into: [:])
+        precondition(exported == macros)
+        let wide = try MacroFile.imported("bt:Biết".data(using: .utf16)!, into: [:])
+        precondition(wide["bt"] == "Biết")
+        for line in ["bad", "a:", "đ:abc", "t:\0", "t:" + String(repeating: "a", count: 1025)] {
+            let rejected = try? MacroFile.imported(Data(("valid:text\n" + line).utf8), into: [:])
+            precondition(rejected == nil)
+        }
+
+        var p = KeyboardPreferences(method: UInt8(SK_TELEX))
+        p.custom.macros = macros
+        p.custom.expand = true
+        p.custom.macros["tieengs1ba"] = "ok"
+        let long = String(repeating: "a", count: 19) + "🚀" + String(repeating: "ế", count: 23)
+        p.custom.macros["xy"] = long
+        for vietnamese in [true, false] {
+            p.enabled = vietnamese
+            p.custom.expandEnglish = true
+            let target = Editor(p)
+            target.type("as T1.3d_xy ")
+            precondition(target.document == "Đã sửa 🚀 một\nhai.C:\\Docs_" + long + " ")
+        }
+        p.custom.macros["ox"] = "A🚀e\u{301}"
+        let scalars = Editor(p)
+        scalars.type("ox ")
+        precondition(scalars.output == [.backspace, .backspace, .unicode([65]), .unicode([0xD83D, 0xDE80]),
+                                        .unicode([101]), .unicode([0x301]), .delimiter])
+        p.custom.expandEnglish = false
+        let plain = Editor(p)
+        plain.type("as ")
+        precondition(plain.document == "as ")
+        p.enabled = true
+        let target = Editor(p)
+        target.type("tieengs1ba\u{1b} tieengs1ba ")
+        precondition(target.document == "tiếng1ba ok ")
+        target.type("1b\u{8}as as\u{1b} ")
+        precondition(target.document == "tiếng1ba ok 1á as ")
+        target.type("x")
+        target.send(.click)
+        target.type("y ")
+        precondition(target.document.hasSuffix("xy "))
+    }
+
+    private static func testTyping() {
+        for (method, word, invalid, tone) in [(SK_TELEX, "tieengs", "bafc", "f"),
+                                              (SK_VNI, "tie61ng", "ba2c", "2")] {
+            var prefs = KeyboardPreferences(method: UInt8(method))
+            let target = Editor(prefs)
+            target.type(word)
+            precondition(target.document == "tiếng")
+            target.type("\u{1b}")
+            precondition(target.document == word)
+            precondition(!target.send(.down(code: 53, flags: 0, scalar: 27)))
+            target.type(" Hoa" + tone + " ")
+            prefs.modern = true
+            target.engine.configure(prefs, app: AppIdentity())
+            target.type("Hoa" + tone + " ")
+            precondition(target.document == word + " Hòa Hoà ")
+            for boundary in [" ", ",", "!", "\t", "\r"] {
+                let editor = Editor(prefs)
+                editor.type(invalid)
+                precondition(editor.document == "bàc")
+                editor.type(boundary)
+                precondition(editor.document == invalid + boundary && editor.output.last == .delimiter)
+            }
+        }
+        let editor = Editor()
+        editor.type("a")
+        precondition(editor.output.isEmpty)
+        editor.type("s\u{8}")
+        precondition(editor.output == [.backspace, .unicode([0xE1])])
+        precondition(editor.document.isEmpty)
+        editor.type("a")
+        editor.reject = true
+        editor.type("s")
+        editor.reject = false
+        editor.type("f")
+        precondition(editor.document == "asf")
+    }
+
+    private static func testQuirks() {
+        let minimal: [HookEngine.Stroke] = [.backspace, .unicode([0xE1])]
+        let cocoa = ["org.editor", "com.apple.finder", "com.microsoft.Excel"]
+        let launchers = ["com.apple.Spotlight", "com.raycast.macos", "com.runningwithcrayons.Alfred",
+                         "com.runningwithcrayons.Alfred-3"]
+        let electron = ["com.openai.chat", "com.openai.codex", "com.microsoft.VSCode", "com.todesktop.test",
+                        "com.tinyspeck.slackmacgap", "com.hnc.Discord", "notion.id"]
+        let terminals = ["com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty",
+                         "dev.warp.Warp-Stable", "net.kovidgoyal.kitty", "org.alacritty",
+                         "com.github.wez.wezterm", "co.zeit.hyper", "org.tabby", "com.raphaelamorim.rio"]
+        let browsers = ["com.google.Chrome", "company.thebrowser.Browser", "com.brave.Browser",
+                        "com.microsoft.edgemac", "com.apple.Safari", "org.mozilla.firefox"]
+        let slow = ["com.jetbrains.intellij", "com.jetbrains.PyCharm"]
+        for app in cocoa + launchers + electron + terminals + browsers + slow {
+            let profile = AppQuirks(app)
+            let terminal = terminals.contains(app)
+            let delays: [UInt32]
+            if terminal || slow.contains(app) { delays = [2_500, 8_000, 1_500] }
+            else if electron.contains(app) { delays = [600, 1_500, 300] }
+            else { delays = [500, 1_000, 250] }
+            precondition(profile.delay(after: .backspace, before: .backspace) == delays[0])
+            precondition(profile.delay(after: .backspace, before: .unicode([97])) == delays[1])
+            precondition(profile.delay(after: .unicode([97]), before: .unicode([98])) == delays[2])
+
+            let plain = Editor(app: app)
+            plain.type("tieengs vieetj")
+            precondition(plain.document == "tiếng việt" && !plain.output.contains(.unicode([0x202F])))
+            precondition(terminal ? plain.selectionChecks == 0 : plain.selectionChecks > 0)
+
+            let back = Editor(app: app)
+            back.type("an")
+            back.selection = "y"
+            precondition(!back.send(.down(code: 51, flags: 0, scalar: 127)))
+            precondition(!back.send(.up(51)) && back.output.isEmpty && back.selectionChecks == 0)
+
+            let selected = Editor(app: app)
+            selected.type("a")
+            selected.selection = "mazon.com"
+            selected.type("s")
+            if !terminal {
+                precondition(selected.selection.isEmpty && selected.document == "á")
+                precondition(selected.output == [.unicode([0x202F]), .backspace] + minimal)
+                precondition(selected.selectionChecks == 1)
+            } else {
+                precondition(selected.output == minimal && selected.selectionChecks == 0)
+            }
+
+            var prefs = KeyboardPreferences()
+            prefs.custom.autocomplete = false
+            let disabled = Editor(prefs, app: app)
+            disabled.type("a")
+            disabled.selection = "mazon.com"
+            disabled.type("s")
+            precondition(disabled.output == minimal && disabled.selectionChecks == 0)
+        }
+
+        for app in launchers + browsers {
+            for role: String? in [nil, "AXWindow", "AXList", "AXCollectionList", "AXSearchField"] {
+                let editor = Editor(app: app)
+                editor.role = role
+                editor.selectionReadable = false
+                editor.type("as")
+                let expected = launchers.contains(app) || role != "AXSearchField"
+                precondition(editor.output.contains(.unicode([0x202F])) == expected)
+                precondition(editor.document == "á" && editor.selectionChecks == 1)
+            }
+        }
+        let browser = AppQuirks.browser
+        precondition(!browser.hasCompletion(selectionLength: 0, role: "AXTextField", subrole: "AXURLField"))
+        precondition(!browser.hasCompletion(selectionLength: nil, role: "AXTextField", subrole: "AXSearchField"))
+        precondition(!browser.hasCompletion(selectionLength: nil, role: "AXTextField", subrole: nil))
+        precondition(browser.hasCompletion(selectionLength: nil, role: "AXTextField", subrole: "AXURLField"))
+        precondition(browser.hasCompletion(selectionLength: nil, role: "AXAddressBar", subrole: nil))
+        precondition(!AppQuirks.normal.hasCompletion(selectionLength: nil, role: nil, subrole: nil))
+    }
+
+    private static func testFocus() {
+        for role in ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"] {
+            precondition(AppQuirks.isTextInput(role))
+        }
+        precondition(!AppQuirks.isTextInput(nil) && !AppQuirks.isTextInput("AXWindow"))
+        let editor = Editor()
+        let engine = editor.engine
+        precondition(engine.needsFocus(pid: 42))
+        engine.updateFocus(pid: 42, field: nil)
+        editor.type("a")
+        precondition(!engine.needsFocus(pid: 42) && editor.selectionChecks == 0)
+        engine.updateFocus(pid: 42, field: "first" as NSString)
+        editor.type("s")
+        precondition(editor.document == "á")
+        precondition(!engine.needsFocus(pid: 42) && engine.needsFocus(pid: 43))
+        for event: HookEngine.Input in [.focus, .click, .down(code: 8, flags: KeyChord.command, scalar: 99),
+                                       .down(code: 53, flags: 0, scalar: 27), .down(code: 36, flags: 0, scalar: 13),
+                                       .down(code: 48, flags: 0, scalar: 9), .down(code: 126, flags: 0, scalar: nil)] {
+            editor.send(event)
+            precondition(engine.needsFocus(pid: 42))
+            engine.updateFocus(pid: 42, field: nil)
+            precondition(!engine.needsFocus(pid: 42))
+        }
+
+        for app in ["com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92"] {
+            let terminal = Editor(app: app)
+            let hook = terminal.engine
+            var reads = 0
+            func describe() -> String { reads += 1; return "Terminal 1: zsh" }
+            hook.updateFocus(pid: 7, field: "shell" as NSString, description: describe())
+            terminal.type("a")
+            hook.updateFocus(pid: 7, field: nil, description: describe())
+            hook.updateFocus(pid: 7, field: NSString(string: "shell"), description: describe())
+            precondition(reads == 1 && hook.quirks == .terminal)
+            terminal.type("s")
+            precondition(terminal.document == "á" && terminal.selectionChecks == 0)
+            hook.updateFocus(pid: 7, field: "code" as NSString, description: "Editor: Terminal.swift")
+            precondition(hook.quirks == .electron)
+            hook.updateFocus(pid: 7, field: "shell" as NSString, description: "Terminal")
+            precondition(hook.quirks == .terminal)
+            hook.updateFocus(pid: 8, field: nil)
+            precondition(hook.quirks == .electron)
+        }
+    }
+
+    private static func testResets() {
+        let key = HookEngine.Input.down(code: 51, flags: 0, scalar: nil)
+        let selfEcho = Editor()
+        selfEcho.type("a")
+        precondition(!selfEcho.send(key, tag: skeyHookTag, injected: true))
+        selfEcho.type("s")
+        precondition(selfEcho.document == "á")
+        let boundaries: [HookEngine.Input] = [.focus, .click, .interrupted,
+            .down(code: 123, flags: 0, scalar: nil),
+            .down(code: 49, flags: KeyChord.command, scalar: 32),
+            .down(code: 48, flags: KeyChord.command, scalar: 9),
+            .down(code: 48, flags: 0, scalar: 9),
+            .down(code: 36, flags: 0, scalar: 13),
+            .down(code: 8, flags: KeyChord.command, scalar: 99),
+            .down(code: 8, flags: KeyChord.control, scalar: 99),
+            .down(code: 51, flags: KeyChord.option, scalar: 127)]
+        for event in boundaries {
+            let editor = Editor()
+            editor.type("a")
+            precondition(!editor.send(event))
+            editor.type("s")
+            precondition(editor.document == "as")
+        }
+        let escape = Editor()
+        escape.type("as\u{1b}as")
+        precondition(escape.document == "asá")
+
+        let fields = Editor()
+        fields.engine.updateFocus(pid: 42, field: NSString(string: "rename"))
+        fields.type("a")
+        fields.engine.updateFocus(pid: 42, field: nil)
+        fields.engine.updateFocus(pid: 42, field: NSString(string: "rename"))
+        fields.type("s")
+        precondition(fields.document == "á")
+        fields.engine.updateFocus(pid: 42, field: nil)
+        fields.engine.updateFocus(pid: 42, field: "search" as NSString)
+        fields.type("f")
+        precondition(fields.document == "áf")
+        fields.engine.updateFocus(pid: 42, field: nil)
+        fields.type("a")
+        fields.engine.updateFocus(pid: 43, field: nil)
+        fields.type("s")
+        precondition(fields.document == "áfas")
+
+        for tagged in [true, false] {
+            let editor = Editor()
+            editor.type("as")
+            precondition(!editor.send(key, tag: tagged ? 10 : 0, injected: !tagged))
+            editor.document.removeLast()
+            editor.type("f")
+            precondition(editor.document == "f")
+        }
+    }
+
+    private static func testShortcuts() {
+        let normal = Editor()
+        precondition(normal.send(.down(code: 49, flags: 5, scalar: 32)))
+        precondition(normal.send(.down(code: 49, flags: 5, scalar: 32, repeatKey: true)))
+        precondition(normal.send(.up(49)) && normal.toggles == 1)
+        var p = KeyboardPreferences()
+        p.custom.toggle = KeyChord.capture(code: KeyChord.modifiersOnly, modifiers: 5, characters: "")!
+        p.custom.restore = KeyChord.capture(code: KeyChord.modifiersOnly, modifiers: 12, characters: "")!
+        let editor = Editor(p)
+        for flags in [1, 5, 4] as [UInt8] {
+            precondition(!editor.send(.flags(flags)) && editor.toggles == 0)
+        }
+        precondition(!editor.send(.flags(0)) && editor.toggles == 1)
+        editor.send(.flags(13))
+        precondition(!editor.send(.down(code: 8, flags: 13, scalar: 99)))
+        editor.send(.flags(5))
+        editor.send(.flags(0))
+        precondition(editor.toggles == 1)
+        editor.type("as")
+        for flags in [8, 12, 4] as [UInt8] { editor.send(.flags(flags)) }
+        precondition(editor.document == "á")
+        editor.send(.flags(0))
+        precondition(editor.document == "as")
+        p.custom.restore = KeyChord.capture(code: 6, modifiers: 5, characters: "z")!
+        let chord = Editor(p)
+        chord.type("tieengs")
+        precondition(chord.send(.down(code: 6, flags: 5, scalar: 122)))
+        precondition(chord.document == "tieengs" && chord.send(.up(6)))
+        p.custom.modes["org.excluded"] = .exclude
+        let excluded = Editor(p, app: "org.excluded")
+        excluded.type("as")
+        excluded.send(.flags(5))
+        excluded.send(.flags(0))
+        precondition(excluded.document == "as" && excluded.toggles == 0)
+    }
+
+    private static func testUpdates() throws {
+        func check(_ tag: String) -> Bool? {
+            ReleaseInfo(Data("{\"tag_name\":\"\(tag)\"}".utf8))?.newer(than: "0.5.0")
+        }
+        precondition(check("v0.10.1") == true)
+        precondition(check("0.5.0") == false && check("v0.5.0") == false)
+        precondition(check("v0.4.9") == false)
+        precondition(check("1.0.0-beta.2") == nil && check("v1.0") == nil)
+
+        let name = "SKey-0.10.1-macOS-universal.pkg"
+        let base = "https://github.com/vuhoanglam/skey/releases/download/v0.10.1/"
+        func parse(_ prefix: String, size: Int = 3) -> ReleaseInfo? {
+            ReleaseInfo(Data("""
+                {"tag_name":"v0.10.1","assets":[
+                    {"name":"\(name)","size":\(size),"browser_download_url":"\(prefix)\(name)"},
+                    {"name":"SHA256SUMS.txt","browser_download_url":"\(base)SHA256SUMS.txt"}]}
+                """.utf8))
+        }
+        let release = parse(base)!
+        precondition(release.installable && release.package?.absoluteString == base + name)
+        precondition(release.sums?.absoluteString == base + "SHA256SUMS.txt")
+        precondition(release.newer(than: "0.5.0") && !release.newer(than: "0.11.0"))
+        precondition(parse("http://github.com/") == nil && parse("https://github.com.evil.test/") == nil)
+        precondition(parse(base + "../") == nil && parse(base, size: 134217729) == nil)
+        precondition(ReleaseInfo.githubURL("https://github.com@evil.test/x") == nil)
+        precondition(ReleaseInfo.githubURL("https://release-assets.githubusercontent.com/asset?sig=a%2Fb") != nil)
+        precondition(ReleaseInfo(Data(#"{"tag_name":"v1.2.3","prerelease":true}"#.utf8)) == nil)
+        precondition(ReleaseInfo(Data(#"{"tag_name":"v1.2.3"}"#.utf8))?.installable == false)
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        let line = "\(abc.uppercased())  \(name)\r\n"
+        let expected = release.expectedSHA256(Data(("\(abc)  other\n" + line).utf8))
+        precondition(expected == abc)
+        precondition(release.expectedSHA256(Data((line + line).utf8)) == nil)
+        precondition(release.expectedSHA256(Data("\(abc)  ../\(name)".utf8)) == nil)
+        precondition(release.expectedSHA256(Data("x\(abc.dropFirst())  \(name)".utf8)) == nil)
+        #if os(macOS)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("abc".utf8).write(to: file)
+        precondition((try? Updater.verifySHA256(file: file, expected: expected!)) == true)
+        try Data("abd".utf8).write(to: file)
+        precondition((try? Updater.verifySHA256(file: file, expected: expected!)) == false)
+        #endif
+    }
+
+    static func main() throws {
+        try testPreferences()
+        testModes()
+        try testMacros()
+        testTyping()
+        testQuirks()
+        testFocus()
+        testResets()
+        testShortcuts()
+        try testUpdates()
+        print("SKey hook, preferences and update smoke passed")
+    }
+}

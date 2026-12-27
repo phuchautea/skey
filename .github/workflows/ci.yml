@@ -1,0 +1,121 @@
+name: SKey
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - run: cmake --build build/native --config Release
+      - name: C core and Python suites
+        run: ctest --test-dir build/native -C Release -E "^windows_" --output-on-failure --no-tests=error
+      - name: Windows TSF, COM mock, hook and companion tests
+        if: runner.os == 'Windows'
+        run: ctest --test-dir build/native -C Release -R "^windows_" --output-on-failure --no-tests=error
+      - name: Test portable TSF input and file formats
+        if: runner.os == 'Linux'
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Iinclude platform/windows/key_test.cpp build/native/libskey.a -o build/portable-tsf
+          build/portable-tsf
+      - name: Repeat Windows tests with VNI as default
+        if: runner.os == 'Windows'
+        run: |
+          cmake -S . -B build/vni -DBUILD_TESTING=ON -DSKEY_TSF_VNI=ON
+          cmake --build build/vni --config Release
+          ctest --test-dir build/vni -C Release -R windows_ --output-on-failure --no-tests=error
+      - name: Build universal SKey.app and run hook smoke (Telex and VNI)
+        if: runner.os == 'macOS'
+        run: |
+          bash platform/macos/build.sh
+          bash packaging/macos.sh
+          python tests/distribution.py build/packages/*.pkg
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Get-Command makensis.exe -ErrorAction SilentlyContinue) -and !(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "NSIS installation failed" }
+          }
+          ./packaging/windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: runner.os != 'Linux'
+        with:
+          name: SKey-${{ runner.os }}-${{ runner.arch }}
+          path: build/packages/*
+          if-no-files-found: error
+
+  exercise:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: ASan, UBSan and libFuzzer
+        run: |
+          cmake -S . -B build/fuzz -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSKEY_FUZZ=ON
+          cmake --build build/fuzz
+          ctest --test-dir build/fuzz --output-on-failure
+          mkdir -p build/corpus
+          printf '\000tieengs Vieetj! as\033' > build/corpus/telex
+          printf '\001tie6ng1 a1\b' > build/corpus/vni
+          build/fuzz/skey-fuzz build/corpus -seed=3917 -runs=100000 -max_len=128
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Node tests (Wasm parity, editor and settings)
+        run: |
+          ./demo/build.sh
+          node tests/demo.mjs build/fuzz/skey-cli
+          node tests/editor.mjs
+          node tests/settings.mjs
+
+  proofs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CBMC 6.11.0 and Lean 4.19.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/diffblue/cbmc/releases/download/cbmc-6.11.0/ubuntu-24.04-cbmc-6.11.0-Linux.deb -o cbmc.deb
+          echo "b3721aa541038384d7801ea3aeabbcddc3e8845ac8f1cbff637cf8dec7481ac8  cbmc.deb" | sha256sum -c -
+          dpkg-deb -x cbmc.deb cbmc
+          echo "$PWD/cbmc/usr/bin" >> "$GITHUB_PATH"
+          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst -o lean.tar.zst
+          echo "6fe3ce97a58f44e2b3567d455b994eacec5bfe9ae7774f2a573444480ba813fe  lean.tar.zst" | sha256sum -c -
+          tar --zstd -xf lean.tar.zst
+          echo "$PWD/lean-4.19.0-linux/bin" >> "$GITHUB_PATH"
+      - name: Check all CBMC harnesses with GCC
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -fsyntax-only -Iinclude -Isrc \
+            '-D__CPROVER_assume(x)=((void)(x))' verify/*_cbmc.c
+      - run: ./verify/check.sh cbmc
+      - run: ./verify/check.sh session
+      - run: ./verify/check.sh rules
+      - run: ./verify/check.sh policy
+      - run: ./verify/check.sh compose
+      - run: ./verify/check.sh tones
+      - run: ./verify/check.sh phonology
+      - run: ./verify/check.sh lean
+
+  acsl:
+    runs-on: ubuntu-24.04
+    container: debian:bookworm
+    steps:
+      - run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git gcc libc6-dev python3 frama-c-base why3 z3
+      - uses: actions/checkout@v4
+      - run: |
+          why3 config detect
+          frama-c -wp-detect
+          ./verify/check.sh wp-offline

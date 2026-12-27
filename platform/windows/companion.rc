@@ -1,0 +1,87 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "resources.h"
+#ifdef __MINGW32__
+1 RT_MANIFEST "companion.manifest"
+#endif
+ID_APPICON ICON "SKey.ico"
+IDI_TRAY_V ICON "tray-v.ico"
+IDI_TRAY_E ICON "tray-e.ico"
+IDI_TRAY_OFF ICON "tray-off.ico"
+
+1 VERSIONINFO
+ FILEVERSION 0,5,0,0
+ PRODUCTVERSION 0,5,0,0
+ FILEOS 0x00040004
+ FILETYPE 1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "FileDescription", "SKey"
+   VALUE "FileVersion", "0.5.0"
+   VALUE "ProductName", "SKey"
+   VALUE "ProductVersion", "0.5.0"
+   VALUE "OriginalFilename", "SKey.exe"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END
+
+D_SHORTCUTS DIALOGEX 0, 0, 249, 128
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Phím tắt"
+FONT 10, "Segoe UI"
+BEGIN
+    LTEXT "Nhấn tổ hợp phím. Backspace để xóa. Chọn TSF hoặc Hook trong Tùy chọn → Chế độ nhập.", -1, 12, 9, 226, 32
+    LTEXT "Đổi Việt / Anh", -1, 12, 46, 79, 14
+    EDITTEXT I_TOGGLE, 92, 43, 145, 17, ES_READONLY | ES_AUTOHSCROLL
+    LTEXT "Khôi phục từ", -1, 12, 70, 79, 14
+    EDITTEXT I_RESTORE, 92, 67, 145, 17, ES_READONLY | ES_AUTOHSCROLL
+    PUSHBUTTON "Mặc định", I_DEFAULTS, 12, 99, 58, 18
+    PUSHBUTTON "Hủy", IDCANCEL, 127, 99, 50, 18
+    DEFPUSHBUTTON "Lưu", IDOK, 183, 99, 54, 18
+END
+
+D_PROFILES DIALOGEX 0, 0, 288, 218
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Ứng dụng"
+FONT 10, "Segoe UI"
+BEGIN
+    CONTROL "Nhớ Việt / Anh theo ứng dụng", I_ENABLE, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 8, 224, 15
+    CONTROL "Tạm ngừng gõ và gõ tắt trong game", I_OFF, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 26, 256, 15
+    LISTBOX I_LIST, 12, 48, 264, 68, LBS_NOINTEGRALHEIGHT | LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP
+    EDITTEXT I_NAME, 12, 123, 189, 17, ES_AUTOHSCROLL
+    PUSHBUTTON "Chọn tệp…", I_IMPORT, 206, 122, 70, 18
+    COMBOBOX I_VALUE, 12, 146, 148, 115, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Xóa", I_DELETE, 165, 146, 52, 18
+    PUSHBUTTON "Lưu", I_SAVE, 222, 146, 54, 18
+    LTEXT "Quy tắc thủ công ưu tiên hơn chế độ tự động.", -1, 12, 169, 264, 14
+    PUSHBUTTON "Ứng dụng vừa dùng", I_CURRENT, 12, 188, 118, 18
+    DEFPUSHBUTTON "Xong", IDOK, 222, 188, 54, 18
+END
+
+D_MACROS DIALOGEX 0, 0, 288, 245
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Gõ tắt"
+FONT 10, "Segoe UI"
+BEGIN
+    CONTROL "Bật gõ tắt", I_ENABLE, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 9, 76, 15
+    CONTROL "Cả khi tắt tiếng Việt", I_OFF, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 98, 9, 172, 15
+    LISTBOX I_LIST, 12, 31, 264, 69, LBS_NOINTEGRALHEIGHT | LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Viết tắt", -1, 12, 110, 47, 14
+    EDITTEXT I_NAME, 61, 107, 155, 17, ES_AUTOHSCROLL | ES_LOWERCASE
+    PUSHBUTTON "Mới", I_NEW, 222, 106, 54, 18
+    LTEXT "Thay bằng", -1, 12, 135, 48, 14
+    EDITTEXT I_VALUE, 61, 131, 215, 53, ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | ES_WANTRETURN
+    PUSHBUTTON "Nhập…", I_IMPORT, 12, 190, 56, 18
+    PUSHBUTTON "Xuất…", I_EXPORT, 73, 190, 56, 18
+    PUSHBUTTON "Xóa", I_DELETE, 165, 190, 52, 18
+    PUSHBUTTON "Lưu", I_SAVE, 222, 190, 54, 18
+    LTEXT "Gõ từ viết tắt, sau đó nhấn cách để bung.", -1, 12, 219, 204, 18
+    DEFPUSHBUTTON "Xong", IDOK, 222, 216, 54, 18
+END

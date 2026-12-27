@@ -1,0 +1,38 @@
+SKey 0.5.0  ·  Windows x64
+Bản thử nghiệm chưa ký số
+
+Mở SKey.exe. Bấm … → Gõ thử, chọn bàn phím tiếng Anh của Windows
+để thử gõ. Mở bảng điều khiển không tự cài bộ gõ cho ứng dụng khác.
+Dùng … → Chế độ nhập để chọn một trong hai cách gõ cho ứng dụng khác:
+• TSF (mặc định): cài mô-đun TSF rồi chọn SKey bằng Win + Space.
+• Hook: giữ SKey.exe chạy và chọn bàn phím tiếng Anh của Windows.
+  Không cần cài TSF. Hook nhận cả phím gõ trong ô mật khẩu nhưng không
+  ghi nhật ký hay lưu nội dung. TSF bỏ qua ô được đánh dấu là mật khẩu.
+  Hãy loại trừ ứng dụng nhạy cảm.
+
+Telex    tieengs Vieetj   →   tiếng Việt
+VNI      tie61ng Vie65t   →   tiếng Việt
+
+Kiểu gõ còn có Telex đơn giản 1 và 2. Cả hai giữ w ở đầu từ.
+Dạng 1 giữ tw, dạng 2 cho tư. Chọn Hòa hoặc Hoà để đổi cách đặt dấu.
+Trong SKey, Ctrl + Shift + Space chuyển Việt/Anh và Esc khôi phục
+phím gốc. Bấm Phím chuyển để gán lại. Backspace xóa tổ hợp đang chọn.
+
+Bật Nhớ theo ứng dụng để lưu lần chuyển Việt/Anh của mỗi ứng dụng.
+Dùng … → Ứng dụng để ép Luôn Việt, Luôn Anh hoặc Loại trừ. Loại trừ
+vô hiệu cả gõ tắt. Chế độ game chỉ nhận diện một số tên và thư mục game.
+Quy tắc thủ công được ưu tiên hơn nhận diện tự động.
+
+Dùng … → Gõ tắt để thêm, sửa, xóa, nhập hoặc xuất bảng viết tắt.
+Bật gõ tắt, lưu “vn” thành “Việt Nam”, rồi thử gõ vn và nhấn cách.
+Tệp văn bản dùng UTF-8 hoặc UTF-16 có BOM. Ví dụ một dòng trong tệp
+    vn:Việt Nam
+Tùy chọn Cả khi tắt tiếng Việt hoạt động nếu SKey vẫn được chọn.
+
+Dùng … → Nâng cao để chỉnh chính tả, dấu, hỗ trợ ô gợi ý hoặc sửa lại
+từ vừa chốt. Ctrl+1 về trang chính, Ctrl+2 gõ thử, Ctrl+3 xem bảng phím.
+Đóng cửa sổ để thu xuống khay. Nhấn biểu tượng V/E để chuyển chế độ,
+nhấn phải để mở cài đặt, chỉnh ứng dụng vừa dùng hoặc thoát bảng điều khiển.
+
+SKey kiểm tra GitHub hằng ngày. Tắt trong … → Tự động kiểm tra cập nhật.
+Chọn bản mới trong menu khay để tải và xác thực bộ cài (cần quyền quản trị).

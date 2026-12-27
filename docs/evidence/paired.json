@@ -1,0 +1,45 @@
+{
+  "telex": {
+    "rows": 8046,
+    "conflicting_inputs": 3,
+    "strict": {
+      "both": 6718,
+      "neither": 131,
+      "skey_only": 1195,
+      "xkey_only": 2
+    },
+    "open_pair_variants": {}
+  },
+  "dictionary-telex": {
+    "rows": 5962,
+    "conflicting_inputs": 7,
+    "strict": {
+      "both": 5875,
+      "neither": 9,
+      "skey_only": 77,
+      "xkey_only": 1
+    },
+    "open_pair_variants": {
+      "both": 5945,
+      "neither": 9,
+      "skey_only": 7,
+      "xkey_only": 1
+    }
+  },
+  "dictionary-vni": {
+    "rows": 5962,
+    "conflicting_inputs": 0,
+    "strict": {
+      "both": 5885,
+      "skey_only": 74,
+      "neither": 2,
+      "xkey_only": 1
+    },
+    "open_pair_variants": {
+      "both": 5955,
+      "skey_only": 4,
+      "neither": 2,
+      "xkey_only": 1
+    }
+  }
+}

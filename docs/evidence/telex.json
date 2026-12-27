@@ -1,0 +1,89 @@
+{
+  "method": "telex",
+  "xkey": "ee58205e94e55cc68cd9e14d15aa367b679482d2",
+  "xkey_sha256": "66afa0dcd2405f84cb952cb1b31e2999c1c008f0fdeeddc0bfc09a82eb294277",
+  "corpus_sha256": "cb379cd21ba4eeb87021899d6c4701292ae13a880d124575f1fe88996ed321ef",
+  "skey_sha256": "0d0ce19fc59fa40e0a57680553dc789bf57f875195ca66a4138f1f934b13a67d",
+  "harness_sha256": "761463a42f4b8eb77c03adbf02996fb784db7c366d6b907f2964cf3ca40cccea",
+  "swift": "Swift version 6.1.2 (swift-6.1.2-RELEASE)",
+  "c": "clang version 17.0.0 (https://github.com/swiftlang/llvm-project.git bb511dfa7c889bf054eff34192ffc1f97278dd7f)",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "rows": 8046,
+  "keys": 66282,
+  "accuracy": {
+    "transform": {
+      "rows": 401,
+      "same": 398,
+      "xkey": 400,
+      "skey": 401,
+      "both": 400
+    },
+    "restore_raw": {
+      "rows": 7217,
+      "same": 6006,
+      "xkey": 5895,
+      "skey": 7084,
+      "both": 5893
+    },
+    "cancel_keep_composed": {
+      "rows": 66,
+      "same": 66,
+      "xkey": 66,
+      "skey": 66,
+      "both": 66
+    },
+    "keep_as_typed": {
+      "rows": 362,
+      "same": 359,
+      "xkey": 359,
+      "skey": 362,
+      "both": 359
+    }
+  },
+  "output_sha256": {
+    "xkey": "f4400ae9723c7d4727f954ca5eb3ee11fe8dafca75087ad16f7103f7fc424894",
+    "skey": "7f7f758660e1120c00ffefee6c26c4aea0c9478d356bfd34fd51bbd8e0643eb6"
+  },
+  "batch_ns_per_key": {
+    "xkey-word": {
+      "n": 15,
+      "minimum": 4312.64215,
+      "median": 4941.28105,
+      "maximum": 10786.9423
+    },
+    "skey-word": {
+      "n": 15,
+      "minimum": 47.4624,
+      "median": 82.40215,
+      "maximum": 234.18685
+    },
+    "xkey-corpus": {
+      "n": 15,
+      "minimum": 5107.434009233276,
+      "median": 5337.363492350864,
+      "maximum": 6600.335324824236
+    },
+    "xkey-prepared-override": {
+      "n": 15,
+      "minimum": 2810.6301409130683,
+      "median": 2956.984188769198,
+      "maximum": 3549.082480914879
+    },
+    "skey-corpus": {
+      "n": 15,
+      "minimum": 46.01556983796506,
+      "median": 71.35142270903111,
+      "maximum": 185.59797531758244
+    },
+    "xkey-prepared": {
+      "n": 15,
+      "minimum": 6882.136552910292,
+      "median": 7177.1238194381585,
+      "maximum": 9068.158534745482
+    }
+  },
+  "cpu_affinity": [
+    4
+  ],
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C"
+}

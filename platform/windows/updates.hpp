@@ -1,0 +1,291 @@
+#pragma once
+#include <windows.h>
+#include <winhttp.h>
+#include <shellapi.h>
+#include "formats.hpp"
+#include <string>
+#include <memory>
+#include <thread>
+#include <atomic>
+#include <bcrypt.h>
+#include <roapi.h>
+#include <windows.data.json.h>
+#include <wrl/client.h>
+#include <wrl/wrappers/corewrappers.h>
+
+namespace sk_win {
+inline constexpr UINT update_result=WM_APP+10;
+inline constexpr wchar_t releases_url[]=L"https://github.com/vuhoanglam/skey/releases";
+
+// Use the Windows JSON parser so release notes and nested objects cannot
+// supply fields. Only the selected asset's browser_download_url is usable.
+inline ReleaseInfo parseRelease(const std::string &json) {
+    namespace jsonABI=ABI::Windows::Data::Json;
+    using Microsoft::WRL::ComPtr;
+    using Microsoft::WRL::Wrappers::HString;
+    using Microsoft::WRL::Wrappers::HStringReference;
+    if (json.empty() || json.size()>metadata_limit || json.find('\0')!=std::string::npos) return {};
+    if (FAILED(RoInitialize(RO_INIT_MULTITHREADED))) return {};
+    struct Apartment { ~Apartment() { RoUninitialize(); } } apartment;
+    std::wstring input(json.size(),0);
+    int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,json.data(),static_cast<int>(json.size()),
+                                  input.data(),static_cast<int>(input.size()));
+    if (!count) return {};
+    input.resize(count);
+    ComPtr<jsonABI::IJsonValueStatics> parser;
+    ComPtr<jsonABI::IJsonValue> value;
+    ComPtr<jsonABI::IJsonObject> root;
+    if (FAILED(RoGetActivationFactory(HStringReference(L"Windows.Data.Json.JsonValue").Get(),
+                                      IID_PPV_ARGS(parser.GetAddressOf()))) ||
+        FAILED(parser->Parse(HStringReference(input.c_str(),count).Get(),value.GetAddressOf())) ||
+        FAILED(value->GetObject(root.GetAddressOf()))) return {};
+    auto field=[](jsonABI::IJsonObject *object,const wchar_t *key) {
+        HString result;
+        if (FAILED(object->GetNamedString(HStringReference(key).Get(),result.GetAddressOf())))
+            return std::wstring{};
+        unsigned length=0;
+        auto data=result.GetRawBuffer(&length);
+        return std::wstring(data,length);
+    };
+    for (auto key:{L"draft",L"prerelease"}) {
+        ComPtr<jsonABI::IJsonValue> flag;
+        boolean on=false;
+        if (SUCCEEDED(root->GetNamedValue(HStringReference(key).Get(),flag.GetAddressOf())) &&
+            (FAILED(flag->GetBoolean(&on)) || on)) return {};
+    }
+    const auto tag=field(root.Get(),L"tag_name");
+    if (tag.find_first_not_of(L"v0123456789.")!=std::wstring::npos) return {};
+    ReleaseInfo info;
+    info.status=versionStatus(std::string(tag.begin(),tag.end()));
+    if (info.status!=UpdateStatus::NewVersion) return info;
+    if (tag.front()!=L'v') return {};
+    info.version.assign(tag.begin()+1,tag.end());
+    ComPtr<jsonABI::IJsonArray> assets;
+    if (FAILED(root->GetNamedArray(HStringReference(L"assets").Get(),assets.GetAddressOf()))) return info;
+    const auto file=info.filename();
+    const std::wstring installer(file.begin(),file.end());
+    for (UINT32 i=0;i<1024;++i) {
+        ComPtr<jsonABI::IJsonObject> asset;
+        HRESULT hr=assets->GetObjectAt(i,asset.GetAddressOf());
+        if (hr==E_BOUNDS) return info;
+        if (FAILED(hr)) return {};
+        auto name=field(asset.Get(),L"name");
+        if (name!=installer && name!=L"SHA256SUMS.txt") continue;
+        auto &url=name==installer?info.installer:info.sums;
+        if (!url.empty()) return {};
+        ComPtr<jsonABI::IJsonValue> size;
+        double bytes=0;
+        if (SUCCEEDED(asset->GetNamedValue(HStringReference(L"size").Get(),size.GetAddressOf())) &&
+            (FAILED(size->GetNumber(&bytes)) || bytes<=0 ||
+             bytes>(name==installer?installer_limit:metadata_limit))) return {};
+        url=field(asset.Get(),L"browser_download_url");
+        std::wstring host,target;
+        if (!githubURL(url,host,target) || target.find(L'?')!=std::wstring::npos ||
+            target.substr(target.rfind(L'/')+1)!=name ||
+            (host==L"github.com" && target!=L"/vuhoanglam/skey/releases/download/"+tag+L"/"+name))
+            return {};
+    }
+    return {};
+}
+
+template<class Write>
+inline DWORD download(std::wstring url,size_t limit,Write write) {
+    using Handle=std::unique_ptr<void,decltype(&WinHttpCloseHandle)>;
+    Handle session(WinHttpOpen(L"SKey",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0),WinHttpCloseHandle);
+    if (!session || !WinHttpSetTimeouts(session.get(),4000,5000,5000,15000)) return 0;
+    for (int hop=0;hop<=5;++hop) {
+        std::wstring host,target;
+        if (!githubURL(url,host,target)) return 0;
+        Handle connection(WinHttpConnect(session.get(),host.c_str(),INTERNET_DEFAULT_HTTPS_PORT,0),
+                          WinHttpCloseHandle);
+        if (!connection) return 0;
+        Handle request(WinHttpOpenRequest(connection.get(),L"GET",target.c_str(),nullptr,
+                WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE),WinHttpCloseHandle);
+        DWORD disabled=WINHTTP_DISABLE_REDIRECTS|WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
+        if (!request ||
+            !WinHttpSetOption(request.get(),WINHTTP_OPTION_DISABLE_FEATURE,&disabled,sizeof(disabled)) ||
+            !WinHttpSendRequest(request.get(),WINHTTP_NO_ADDITIONAL_HEADERS,0,WINHTTP_NO_REQUEST_DATA,0,0,0) ||
+            !WinHttpReceiveResponse(request.get(),nullptr)) return 0;
+        auto header=[&](DWORD key,void *data,DWORD bytes) {
+            return WinHttpQueryHeaders(request.get(),key,WINHTTP_HEADER_NAME_BY_INDEX,
+                                       data,&bytes,WINHTTP_NO_HEADER_INDEX);
+        };
+        DWORD status=0;
+        if (!header(WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,&status,sizeof(status))) return 0;
+        if (status==301 || status==302 || status==303 || status==307 || status==308) {
+            wchar_t location[16384]{};
+            if (!header(WINHTTP_QUERY_LOCATION,location,sizeof(location))) return 0;
+            url=location;
+            continue;
+        }
+        if (status!=200) return status;
+        DWORD length=0;
+        if (header(WINHTTP_QUERY_CONTENT_LENGTH|WINHTTP_QUERY_FLAG_NUMBER,&length,sizeof(length)) &&
+            length>limit) return 0;
+        char buffer[65536];
+        size_t total=0;
+        for (;;) {
+            DWORD n=0;
+            if (!WinHttpReadData(request.get(),buffer,sizeof(buffer),&n)) return 0;
+            if (!n) return total && (!length || total==length)?200:0;
+            total+=n;
+            if (total>limit || !write(buffer,n)) return 0;
+        }
+    }
+    return 0;
+}
+
+inline DWORD metadata(const std::wstring &url,std::string &text) {
+    return download(url,metadata_limit,[&](const char *data,DWORD n) {
+        text.append(data,n);
+        return true;
+    });
+}
+
+inline ReleaseInfo queryRelease() {
+    std::string json;
+    DWORD status=metadata(L"https://api.github.com/repos/vuhoanglam/skey/releases/latest",json);
+    return status==200 ? parseRelease(json) : ReleaseInfo{};
+}
+
+inline bool verifyInstaller(HANDLE file,const std::string &expected) {
+    if (expected.size()!=64) return false;
+    BCRYPT_ALG_HANDLE alg=nullptr;
+    if (BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0) return false;
+    BCRYPT_HASH_HANDLE hash=nullptr;
+    bool ok=BCryptCreateHash(alg,&hash,nullptr,0,nullptr,0,0)>=0;
+    BYTE buffer[65536],digest[32];
+    size_t total=0;
+    while (ok) {
+        DWORD n=0;
+        ok=ReadFile(file,buffer,sizeof(buffer),&n,nullptr)!=FALSE;
+        if (!n) break;
+        total+=n;
+        ok=ok && total<=installer_limit && BCryptHashData(hash,buffer,n,0)>=0;
+    }
+    ok=ok && total && BCryptFinishHash(hash,digest,sizeof(digest),0)>=0;
+    if (hash) BCryptDestroyHash(hash);
+    BCryptCloseAlgorithmProvider(alg,0);
+    if (!ok) return false;
+    constexpr char hex[]="0123456789abcdef";
+    for (size_t i=0;i<sizeof(digest);++i)
+        if (expected[i*2]!=hex[digest[i]>>4] || expected[i*2+1]!=hex[digest[i]&15]) return false;
+    return true;
+}
+
+// CREATE_NEW never truncates a pre-existing file or follows its links.
+// Reopen, hash the actual file and deny writes/deletes through UAC launch.
+class Installer {
+    std::wstring directory,path;
+    HANDLE parent=INVALID_HANDLE_VALUE;
+    HANDLE locked=INVALID_HANDLE_VALUE;
+    bool owned=false,verified=false;
+public:
+    Installer()=default;
+    Installer(const Installer &)=delete;
+    Installer &operator=(const Installer &)=delete;
+    ~Installer() {
+        if (locked!=INVALID_HANDLE_VALUE) CloseHandle(locked);
+        if (owned) DeleteFileW(path.c_str());
+        if (parent!=INVALID_HANDLE_VALUE) CloseHandle(parent);
+        if (!directory.empty()) RemoveDirectoryW(directory.c_str());
+    }
+    bool ready() const { return verified; }
+    bool fetch(const ReleaseInfo &info) {
+        std::string sums;
+        if (!info.installable() || metadata(info.sums,sums)!=200) return false;
+        auto expected=expectedSHA256(sums,info.filename());
+        if (expected.empty()) return false;
+        if (!prepareDirectory() || !createFile()) return false;
+        if (download(info.installer,installer_limit,[&](const char *buf,DWORD n) {
+            return append(buf,n);
+        })!=200) return false;
+        return verify(expected);
+    }
+
+    const std::wstring &filename() const { return path; }
+    bool prepareDirectory() {
+        if (!directory.empty()) return false;
+        wchar_t temp[MAX_PATH];
+        DWORD len=GetTempPathW(MAX_PATH,temp);
+        BYTE nonce[16];
+        if (!len || len>=MAX_PATH ||
+            BCryptGenRandom(nullptr,nonce,sizeof(nonce),BCRYPT_USE_SYSTEM_PREFERRED_RNG)<0) return false;
+        std::wstring name=std::wstring(temp,len)+L"SKey-Update-";
+        constexpr wchar_t hex[]=L"0123456789abcdef";
+        for (BYTE byte:nonce) {
+            name+=hex[byte>>4];
+            name+=hex[byte&15];
+        }
+        if (!CreateDirectoryW(name.c_str(),nullptr)) return false;
+        directory.swap(name);
+        // Pin the parent against rename or replacement through UAC launch.
+        // Attribute-only handles do not participate in sharing checks.
+        parent=CreateFileW(directory.c_str(),FILE_LIST_DIRECTORY|FILE_READ_ATTRIBUTES,FILE_SHARE_READ,
+                           nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (parent==INVALID_HANDLE_VALUE || !GetFileInformationByHandle(parent,&info) ||
+            !(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) ||
+            (info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+        path=directory+L"\\setup.exe";
+        return true;
+    }
+    bool createFile() {
+        if (owned || path.empty()) return false;
+        locked=CreateFileW(path.c_str(),GENERIC_WRITE|DELETE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if (locked==INVALID_HANDLE_VALUE) return false;
+        owned=true;
+        // A quit during download must not strand a partial executable.
+        FILE_DISPOSITION_INFO discard{TRUE};
+        return SetFileInformationByHandle(locked,FileDispositionInfo,&discard,sizeof(discard))!=FALSE;
+    }
+    bool append(const char *buf,DWORD n) {
+        DWORD written=0;
+        return WriteFile(locked,buf,n,&written,nullptr) && written==n;
+    }
+    bool verify(const std::string &expected) {
+        FILE_DISPOSITION_INFO keep{FALSE};
+        if (!FlushFileBuffers(locked) ||
+            !SetFileInformationByHandle(locked,FileDispositionInfo,&keep,sizeof(keep))) return false;
+        CloseHandle(locked);
+        locked=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
+        BY_HANDLE_FILE_INFORMATION file{};
+        verified=locked!=INVALID_HANDLE_VALUE && GetFileInformationByHandle(locked,&file) &&
+               !(file.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT) && file.nNumberOfLinks==1 &&
+               verifyInstaller(locked,expected);
+        return verified;
+    }
+    bool launch(HWND w) {
+        if (!verified) return false;
+        SHELLEXECUTEINFOW exec{};
+        exec.cbSize=sizeof(exec);
+        exec.fMask=SEE_MASK_NOASYNC|SEE_MASK_FLAG_NO_UI;
+        exec.hwnd=w;
+        exec.lpVerb=L"runas";
+        exec.lpFile=path.c_str();
+        exec.nShow=SW_SHOWNORMAL;
+        if (!ShellExecuteExW(&exec)) return false;
+        owned=false;
+        return true;
+    }
+};
+
+enum class UpdateAction { Background, Manual, Install };
+struct UpdateJob {
+    HWND window;
+    UpdateAction action;
+    ReleaseInfo release;
+    Installer installer;
+    std::atomic<bool> done{false};
+    void run() {
+        try {
+            if (action==UpdateAction::Install) installer.fetch(release);
+            else release=queryRelease();
+        } catch (...) { /* Report unavailable or unverified. */ }
+        done=true;
+        PostMessageW(window,update_result,0,0);
+    }
+};
+}

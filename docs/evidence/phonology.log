@@ -1,0 +1,89 @@
+6.11.0 (cbmc-6.11.0)
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
+Type-checking phonology_cbmc
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Starting Bounded Model Checking
+Passing problem to propositional reduction
+converting SSA
+Running propositional reduction
+SAT checker: instance is UNSATISFIABLE
+
+** Results:
+verify/../src/phonology.c function symbol
+[symbol.overflow.1] line 14 arithmetic overflow on unsigned - in ascii - (unsigned int)97: SUCCESS
+[symbol.array_bounds.1] line 17 array 'low_forms' upper bound in low_forms[(signed long int)c]: SUCCESS
+[symbol.array_bounds.2] line 18 array 'high_forms' upper bound in high_forms[(signed long int)(c - (unsigned int)0x1EA0)]: SUCCESS
+[symbol.overflow.2] line 18 arithmetic overflow on unsigned - in c - (unsigned int)0x1EA0: SUCCESS
+[symbol.pointer_dereference.1] line 20 dereference failure: pointer NULL in *tone: SUCCESS
+[symbol.pointer_dereference.2] line 20 dereference failure: pointer invalid in *tone: SUCCESS
+[symbol.pointer_dereference.3] line 20 dereference failure: deallocated dynamic object in *tone: SUCCESS
+[symbol.pointer_dereference.4] line 20 dereference failure: dead object in *tone: SUCCESS
+[symbol.pointer_dereference.5] line 20 dereference failure: pointer outside object bounds in *tone: SUCCESS
+[symbol.pointer_dereference.6] line 20 dereference failure: invalid integer address in *tone: SUCCESS
+[symbol.array_bounds.3] line 21 array 'letters' lower bound in letters[(signed long int)final]: SUCCESS
+[symbol.array_bounds.4] line 21 array 'letters' upper bound in letters[(signed long int)final]: SUCCESS
+[symbol.array_bounds.5] line 21 array 'letters'[] upper bound in letters[(signed long int)final][(signed long int)(index / (unsigned int)12)]: SUCCESS
+
+verify/../src/phonology.c function sk_final_allowed
+[sk_final_allowed.overflow.1] line 41 arithmetic overflow on unsigned + in i + 1u: SUCCESS
+[sk_final_allowed.unwind.0] line 41 unwinding assertion loop 0: SUCCESS
+[sk_final_allowed.pointer_dereference.1] line 42 dereference failure: pointer NULL in text[(signed long int)i]: SUCCESS
+[sk_final_allowed.pointer_dereference.2] line 42 dereference failure: pointer invalid in text[(signed long int)i]: SUCCESS
+[sk_final_allowed.pointer_dereference.3] line 42 dereference failure: deallocated dynamic object in text[(signed long int)i]: SUCCESS
+[sk_final_allowed.pointer_dereference.4] line 42 dereference failure: dead object in text[(signed long int)i]: SUCCESS
+[sk_final_allowed.pointer_dereference.5] line 42 dereference failure: pointer outside object bounds in text[(signed long int)i]: SUCCESS
+[sk_final_allowed.pointer_dereference.6] line 42 dereference failure: invalid integer address in text[(signed long int)i]: SUCCESS
+[sk_final_allowed.array_bounds.1] line 44 array 'final_edges' upper bound in final_edges[(signed long int)state]: SUCCESS
+[sk_final_allowed.array_bounds.2] line 44 array 'final_edges'[] upper bound in final_edges[(signed long int)state][(signed long int)col]: SUCCESS
+[sk_final_allowed.array_bounds.3] line 47 array 'final_accept' upper bound in final_accept[(signed long int)state]: SUCCESS
+[sk_final_allowed.overflow.2] line 48 arithmetic overflow on signed - in (signed int)n - 1: SUCCESS
+[sk_final_allowed.pointer_dereference.7] line 48 dereference failure: pointer NULL in text[(signed long int)((signed int)n - 1)]: SUCCESS
+[sk_final_allowed.pointer_dereference.8] line 48 dereference failure: pointer invalid in text[(signed long int)((signed int)n - 1)]: SUCCESS
+[sk_final_allowed.pointer_dereference.9] line 48 dereference failure: deallocated dynamic object in text[(signed long int)((signed int)n - 1)]: SUCCESS
+[sk_final_allowed.pointer_dereference.10] line 48 dereference failure: dead object in text[(signed long int)((signed int)n - 1)]: SUCCESS
+[sk_final_allowed.pointer_dereference.11] line 48 dereference failure: pointer outside object bounds in text[(signed long int)((signed int)n - 1)]: SUCCESS
+[sk_final_allowed.pointer_dereference.12] line 48 dereference failure: invalid integer address in text[(signed long int)((signed int)n - 1)]: SUCCESS
+[sk_final_allowed.overflow.3] line 50 arithmetic overflow on signed - in (signed int)n - 2: SUCCESS
+[sk_final_allowed.pointer_dereference.13] line 50 dereference failure: pointer NULL in text[(signed long int)((signed int)n - 2)]: SUCCESS
+[sk_final_allowed.pointer_dereference.14] line 50 dereference failure: pointer invalid in text[(signed long int)((signed int)n - 2)]: SUCCESS
+[sk_final_allowed.pointer_dereference.15] line 50 dereference failure: deallocated dynamic object in text[(signed long int)((signed int)n - 2)]: SUCCESS
+[sk_final_allowed.pointer_dereference.16] line 50 dereference failure: dead object in text[(signed long int)((signed int)n - 2)]: SUCCESS
+[sk_final_allowed.pointer_dereference.17] line 50 dereference failure: pointer outside object bounds in text[(signed long int)((signed int)n - 2)]: SUCCESS
+[sk_final_allowed.pointer_dereference.18] line 50 dereference failure: invalid integer address in text[(signed long int)((signed int)n - 2)]: SUCCESS
+
+verify/../src/phonology.c function sk_prefix_possible
+[sk_prefix_possible.overflow.1] line 28 arithmetic overflow on unsigned + in i + 1u: SUCCESS
+[sk_prefix_possible.unwind.0] line 28 unwinding assertion loop 0: SUCCESS
+[sk_prefix_possible.pointer_dereference.1] line 29 dereference failure: pointer NULL in text[(signed long int)i]: SUCCESS
+[sk_prefix_possible.pointer_dereference.2] line 29 dereference failure: pointer invalid in text[(signed long int)i]: SUCCESS
+[sk_prefix_possible.pointer_dereference.3] line 29 dereference failure: deallocated dynamic object in text[(signed long int)i]: SUCCESS
+[sk_prefix_possible.pointer_dereference.4] line 29 dereference failure: dead object in text[(signed long int)i]: SUCCESS
+[sk_prefix_possible.pointer_dereference.5] line 29 dereference failure: pointer outside object bounds in text[(signed long int)i]: SUCCESS
+[sk_prefix_possible.pointer_dereference.6] line 29 dereference failure: invalid integer address in text[(signed long int)i]: SUCCESS
+[sk_prefix_possible.array_bounds.1] line 31 array 'prefix_edges' upper bound in prefix_edges[(signed long int)state]: SUCCESS
+[sk_prefix_possible.array_bounds.2] line 31 array 'prefix_edges'[] upper bound in prefix_edges[(signed long int)state][(signed long int)col]: SUCCESS
+
+verify/phonology_cbmc.c function main
+[main.overflow.1] line 15 arithmetic overflow on unsigned + in i + 1u: SUCCESS
+[main.array_bounds.1] line 16 array 'text' upper bound in text[(signed long int)i]: SUCCESS
+[main.assertion.1] line 19 assertion !allowed || possible: SUCCESS
+[main.assertion.2] line 20 assertion possible && !allowed: SUCCESS
+[main.assertion.3] line 21 assertion !possible && !allowed: SUCCESS
+[main.array_bounds.2] line 24 array 'prefix_edges' upper bound in prefix_edges[(signed long int)q]: SUCCESS
+[main.array_bounds.3] line 24 array 'prefix_edges'[] upper bound in prefix_edges[(signed long int)q][(signed long int)col]: SUCCESS
+[main.assertion.4] line 24 assertion prefix_edges[q][col] < SK_PREFIX_STATES: SUCCESS
+[main.array_bounds.4] line 25 array 'final_edges' upper bound in final_edges[(signed long int)q]: SUCCESS
+[main.array_bounds.5] line 25 array 'final_edges'[] upper bound in final_edges[(signed long int)q][(signed long int)col]: SUCCESS
+[main.assertion.5] line 25 assertion final_edges[q][col] < SK_FINAL_STATES: SUCCESS
+[main.array_bounds.6] line 26 array 'prefix_edges'[] upper bound in prefix_edges[(signed long int)0][(signed long int)col]: SUCCESS
+[main.array_bounds.7] line 26 array 'final_edges'[] upper bound in final_edges[(signed long int)0][(signed long int)col]: SUCCESS
+[main.assertion.6] line 26 assertion !prefix_edges[0][col] && !final_edges[0][col]: SUCCESS
+[main.array_bounds.8] line 29 array 'forms' upper bound in forms[(signed long int)tone]: SUCCESS
+[main.assertion.7] line 30 assertion sk_final_allowed(stopped, 3) == (tone == 1 || tone == 5): SUCCESS
+[main.assertion.8] line 31 assertion sk_final_allowed(stopped, 4) == (tone == 1 || tone == 5): SUCCESS
+
+** 0 of 65 failed (1 iterations)
+VERIFICATION SUCCESSFUL

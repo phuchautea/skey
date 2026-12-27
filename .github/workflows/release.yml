@@ -1,0 +1,212 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    if: github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Verify release tag against Info.plist
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' platform/macos/Info.plist)
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "Expected tag v$version" >&2; exit 1; }
+      - name: Build and test C core
+        run: |
+          cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          cmake --build build/native --config Release
+          ctest --test-dir build/native -C Release -E "^windows_" --output-on-failure --no-tests=error
+      - name: Build universal SKey.app and run Smoke.swift
+        run: bash platform/macos/build.sh --universal
+      - name: Import Apple Developer ID certificates
+        env:
+          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+        run: |
+          : "${APPLE_CERT_P12:?Missing APPLE_CERT_P12}"
+          : "${APPLE_CERT_PASSWORD:?Missing APPLE_CERT_PASSWORD}"
+          trap 'rm -f "$RUNNER_TEMP/certs.p12"' EXIT
+          KEYCHAIN="$RUNNER_TEMP/skey-signing.keychain-db"
+          KEYCHAIN_PW="$(uuidgen)"
+          echo "KEYCHAIN_PATH=$KEYCHAIN" >> "$GITHUB_ENV"
+          security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
+          echo "$APPLE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/certs.p12"
+          security import "$RUNNER_TEMP/certs.p12" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PW" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+      - name: Package, sign and notarize universal .pkg
+        env:
+          APPLE_SIGN_APP_IDENTITY: ${{ secrets.APPLE_SIGN_APP_IDENTITY }}
+          APPLE_SIGN_INSTALLER_IDENTITY: ${{ secrets.APPLE_SIGN_INSTALLER_IDENTITY }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: |
+          : "${APPLE_SIGN_APP_IDENTITY:?Missing APPLE_SIGN_APP_IDENTITY}"
+          : "${APPLE_SIGN_INSTALLER_IDENTITY:?Missing APPLE_SIGN_INSTALLER_IDENTITY}"
+          : "${APPLE_NOTARY_APPLE_ID:?Missing APPLE_NOTARY_APPLE_ID}"
+          : "${APPLE_NOTARY_TEAM_ID:?Missing APPLE_NOTARY_TEAM_ID}"
+          : "${APPLE_NOTARY_PASSWORD:?Missing APPLE_NOTARY_PASSWORD}"
+          bash packaging/macos.sh --universal
+          pkgutil --check-signature build/packages/*.pkg
+          xcrun stapler validate build/packages/*.pkg
+          python tests/distribution.py build/packages/*.pkg
+      - name: Clean temporary keychain
+        if: always() && env.KEYCHAIN_PATH != ''
+        run: security delete-keychain "$KEYCHAIN_PATH" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-macos
+          path: build/packages/*.pkg
+          if-no-files-found: error
+
+  windows:
+    if: github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read # SignPath reads job details and the unsigned artifacts.
+    env:
+      SIGNING: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+    outputs:
+      signed: ${{ steps.installer.outputs.signed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Verify release tag against CMakeLists.txt
+        shell: pwsh
+        run: |
+          if ((Get-Content -Raw CMakeLists.txt) -cnotmatch '(?m)^project\(SKey VERSION (\d+\.\d+\.\d+)\s') {
+            throw "Missing SKey project version"
+          }
+          if ($env:GITHUB_REF_NAME -cne "v$($Matches[1])") { throw "Expected tag v$($Matches[1])" }
+      - name: Build and test Windows x64
+        run: |
+          cmake -S . -B build/native -A x64 -DBUILD_TESTING=ON
+          cmake --build build/native --config Release
+          ctest --test-dir build/native -C Release --output-on-failure --no-tests=error
+      - name: Install NSIS
+        shell: pwsh
+        run: choco upgrade nsis --yes --no-progress
+      - name: Upload unsigned Windows binaries for SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: unsigned-binaries
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned-binaries
+          path: |
+            build/native/platform/windows/Release/SKey.exe
+            build/native/platform/windows/Release/skey_tsf.dll
+          if-no-files-found: error
+      - name: Sign Windows binaries via SignPath.io
+        if: vars.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@ced31329c0317e779dad2eec2a7c3bb46ea1343e # v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_BINARIES_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned-binaries.outputs.artifact-id }}
+          output-artifact-directory: build/signed-binaries
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+      - name: Build NSIS installer
+        shell: pwsh
+        run: |
+          if ($env:SIGNING -eq 'true') {
+            foreach ($file in 'SKey.exe', 'skey_tsf.dll') {
+              if ((Get-AuthenticodeSignature "build/signed-binaries/$file").Status -ne 'Valid') {
+                throw "Invalid signature: $file"
+              }
+            }
+            ./packaging/windows.ps1 -Build build/signed-binaries
+          } else {
+            ./packaging/windows.ps1
+          }
+      - name: Upload unsigned Windows installer for SignPath
+        if: vars.SIGNPATH_ENABLED == 'true'
+        id: unsigned-installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned-installer
+          path: |
+            build/packages/*.exe
+          if-no-files-found: error
+      - name: Sign Windows installer via SignPath.io
+        if: vars.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@ced31329c0317e779dad2eec2a7c3bb46ea1343e # v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_INSTALLER_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          output-artifact-directory: build/signed-installer
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+      - name: Select installer and verify signature when enabled
+        id: installer
+        shell: pwsh
+        run: |
+          $name = "SKey-$($env:GITHUB_REF_NAME.Substring(1))-Windows-x64.exe"
+          $file = "build/packages/$name"
+          if ($env:SIGNING -eq 'true') {
+            $file = "build/signed-installer/$name"
+            if ((Get-AuthenticodeSignature -LiteralPath $file).Status -ne 'Valid') {
+              throw "Invalid signature: $file"
+            }
+            "signed=true" >> $env:GITHUB_OUTPUT
+          }
+          "path=$file" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-windows
+          path: ${{ steps.installer.outputs.path }}
+          if-no-files-found: error
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [macos, windows]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Generate SHA256SUMS
+        working-directory: dist
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          sha256sum "SKey-$version-macOS-universal.pkg" "SKey-$version-Windows-x64.exe" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          body: |
+            macOS: Developer ID signed and notarized.
+            Windows: ${{ needs.windows.outputs.signed == 'true' && 'Signed via SignPath.' || '**Unsigned** — signing is pending SignPath Foundation approval.' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          overwrite_files: false
+          files: dist/*

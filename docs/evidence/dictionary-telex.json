@@ -1,0 +1,27 @@
+{
+  "method": "telex",
+  "xkey": "ee58205e94e55cc68cd9e14d15aa367b679482d2",
+  "xkey_sha256": "66afa0dcd2405f84cb952cb1b31e2999c1c008f0fdeeddc0bfc09a82eb294277",
+  "corpus_sha256": "7085c161712d59f793f07089dd68c35733e790df1dd68a611c14078a58965de7",
+  "skey_sha256": "0d0ce19fc59fa40e0a57680553dc789bf57f875195ca66a4138f1f934b13a67d",
+  "harness_sha256": "761463a42f4b8eb77c03adbf02996fb784db7c366d6b907f2964cf3ca40cccea",
+  "swift": "Swift version 6.1.2 (swift-6.1.2-RELEASE)",
+  "c": "clang version 17.0.0 (https://github.com/swiftlang/llvm-project.git bb511dfa7c889bf054eff34192ffc1f97278dd7f)",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "rows": 5962,
+  "keys": 35753,
+  "accuracy": {
+    "all": {
+      "rows": 5962,
+      "same": 5884,
+      "xkey": 5876,
+      "skey": 5952,
+      "both": 5875
+    }
+  },
+  "output_sha256": {
+    "xkey": "e63446927de4722463a7e38bd2673f65f2acc1c6901098b082bcf35fc8e72264",
+    "skey": "0f91853807f88c9619f285b8b82c7cf7c730c3c4c0572dd3586fe0838035ae51"
+  },
+  "dictionary_sha256": "35704d9dcad090b1d3cda33f1c789fbce85f1e4ad20acf135e2313cfa02984af"
+}

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'none'; base-uri 'none'">
+<title>SKey 0.5.0 · Gõ thử tiếng Việt</title>
+<style>
+:root{--ink:#182822;--sub:#586a63;--accent:#00684d;--line:#dce4df;--mint:#dff4eb;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f6f8f5;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:none;background:none;padding:0}
+button:hover{color:var(--accent)}
+button:focus-visible,textarea:focus-visible{outline:3px solid #6bbca6;outline-offset:3px}
+button:disabled{cursor:default;opacity:.6}
+header,main{max-width:1120px;margin:auto;padding-inline:32px}
+header,.brand,.status,.bar,.switch,.foot,.samples,.help,.hint,.last{display:flex;align-items:center}
+header,.bar,.foot,.last{justify-content:space-between}
+header{height:84px}
+.brand{gap:10px;font-size:22px;letter-spacing:-.8px;font-weight:750}
+.status{gap:8px;color:var(--sub);font-size:13px}
+.status:before{content:'';width:8px;height:8px;background:#9fac9f;border-radius:50%}
+.ready:before{background:#189970;box-shadow:0 0 0 4px var(--mint)}
+h1{font-size:clamp(32px,4.3vw,48px);line-height:1.18;letter-spacing:-.045em;margin:38px 0 10px;font-weight:700}
+p{margin:0;color:var(--sub)}
+.columns{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(355px,1fr);gap:20px;align-items:start;margin:32px 0 24px}
+section,aside{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 3px 8px #243d3310;overflow:hidden}
+.bar{height:70px;padding:0 22px;border-bottom:1px solid var(--line);gap:8px}
+.switch{background:#edf1ed;border-radius:10px;padding:4px}
+.switch button{padding:5px clamp(6px,1.4vw,16px);font-size:14px;font-weight:600;border-radius:7px;color:var(--sub)}
+.switch button[aria-pressed=true]{color:var(--accent);background:white;box-shadow:0 1px 4px #163f3030}
+#clear{color:var(--sub);font-size:14px}
+#clear:hover{color:#9d3114}
+textarea{display:block;resize:vertical;width:100%;min-height:212px;background:white;border:0;padding:24px;line-height:1.55;font-size:clamp(21px,2.4vw,27px);caret-color:var(--accent)}
+textarea::placeholder{color:#87958d}
+textarea:focus-visible{outline-offset:-3px}
+.foot{padding:13px 23px;border-top:1px solid var(--line);color:var(--sub);font-size:13px;gap:10px}
+.active{flex:1;min-width:0;overflow-wrap:anywhere}
+#word{color:var(--accent);font-size:15px;margin-left:6px}
+.samples{flex-wrap:wrap;margin:18px 0 25px;gap:8px;font-size:13px;color:var(--sub)}
+.samples button{font:14px var(--mono);border:1px solid #cddbd2;color:var(--accent);padding:7px 11px;border-radius:8px;background:#fff}
+.samples button:hover{border-color:#9acbb7;background:var(--mint)}
+.help{flex-wrap:wrap;gap:10px 18px;color:var(--sub);font-size:13px}
+.hint{gap:7px}
+kbd{display:inline-block;font:13px var(--mono);border:1px solid #d3dcd6;border-bottom-width:2px;color:#41504b;padding:4px 7px;border-radius:6px;background:white;min-width:25px;text-align:center}
+h2{font-size:16px;font-weight:650;letter-spacing:-.3px;margin:0}
+#tag{font-size:12px;background:var(--mint);color:var(--accent);padding:4px 10px;border-radius:22px}
+table{border-collapse:collapse;width:calc(100% - 36px);margin:4px 18px 14px;text-align:left;table-layout:fixed}
+th{font-size:12px;font-weight:500;color:var(--sub);height:38px}
+th:first-child{width:56px}
+th:last-child{width:76px;text-align:right}
+td,th{padding:6px 5px}
+td{height:40px;border-top:1px solid #eff2ef;overflow-wrap:anywhere;font-size:15px}
+td:last-child{text-align:right;font:13px var(--mono);color:var(--sub)}
+tbody tr:last-child td{font-weight:650;color:var(--accent)}
+tbody tr:last-child kbd{background:var(--mint);border-color:#b7dece;color:var(--accent)}
+.last{border-top:1px solid var(--line);padding:15px 22px;gap:10px;color:var(--sub);background:#fafcf9;font-size:13px;min-height:58px}
+#last{text-align:right;overflow-wrap:anywhere;color:var(--ink)}
+small{display:block;line-height:1.7;color:var(--sub);padding:18px 0 36px;border-top:1px solid var(--line);font-size:13px}
+@media(max-width:840px){header,main{padding-inline:18px}header{height:66px}h1{margin-top:18px}.columns{grid-template-columns:1fr;margin-top:24px}.bar{padding:0 16px;height:60px}textarea{min-height:148px;padding:18px}.samples{margin:14px 0}.status{font-size:12px}.foot{padding:12px 16px}}
+details{margin-bottom:32px;padding:20px 22px;border:1px solid var(--line);border-radius:16px;background:#fff}
+summary{cursor:pointer;color:var(--accent);font-weight:700}
+details p{font-size:14px;margin:12px 0;line-height:1.6}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:18px 0}
+.metrics div{background:#f4f8f6;border-radius:10px;padding:14px;color:var(--sub);font-size:13px}
+.metrics strong{display:block;font-size:23px;color:var(--accent);letter-spacing:-.5px;margin:4px 0}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+  <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#00684d"/><path d="M9 12l8 15 10-17" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M15 13l4-5" stroke="#acf3bd" stroke-linecap="round" stroke-width="3"/></svg>
+  SKey
+ </div>
+ <div class="status" id="status" role="status">Đang nạp bộ gõ…</div>
+</header>
+<main>
+ <h1>Gõ thử tiếng Việt</h1>
+ <p>Chuyển bàn phím hệ thống sang tiếng Anh, rồi gõ trực tiếp hoặc chọn một ví dụ.</p>
+ <div class="columns">
+  <div>
+   <section aria-label="Trình soạn thảo">
+    <div class="bar">
+     <div class="switch" role="group" aria-label="Kiểu gõ">
+      <button id="telex" aria-pressed="true" disabled>Telex</button>
+      <button id="simple1" title="Telex đơn giản 1" aria-label="Telex đơn giản 1" aria-pressed="false" disabled>T1</button>
+      <button id="simple2" title="Telex đơn giản 2" aria-label="Telex đơn giản 2" aria-pressed="false" disabled>T2</button>
+      <button id="vni" aria-pressed="false" disabled>VNI</button>
+     </div>
+     <button id="clear" disabled>Xóa hết</button>
+    </div>
+    <textarea id="editor" rows="5" aria-label="Gõ tiếng Việt" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" disabled></textarea>
+    <div class="foot">
+     <div class="active">Đang ghép <strong id="word">—</strong></div>
+     <span id="count">0 ký tự</span>
+    </div>
+   </section>
+   <div class="samples" id="samples"><span>Gõ mẫu</span></div>
+   <div class="help">
+    <span class="hint"><kbd>Esc</kbd> Khôi phục phím gốc</span>
+    <span class="hint"><kbd>⌫</kbd> Xóa một chữ</span>
+    <span class="hint"><kbd>Space</kbd> Chốt từ</span>
+   </div>
+  </div>
+  <aside aria-label="Theo dõi bộ gõ">
+   <div class="bar"><h2>Từng phím gõ</h2><span id="tag">Ví dụ</span></div>
+   <table>
+    <thead><tr><th>Phím</th><th>Kết quả</th><th>Xóa / thêm</th></tr></thead>
+    <tbody id="rows"></tbody>
+   </table>
+   <div class="last"><span>Bước cuối</span><strong id="last">—</strong></div>
+  </aside>
+ </div>
+ <small>Lõi C11 chạy ngay trong trình duyệt bằng WebAssembly. Bản thử dành cho bàn phím máy tính, tối đa 32 phím mỗi từ. Văn bản dán vào được giữ nguyên. Bảng bên cạnh hiển thị tối đa 8 bước gần nhất.</small>
+ <details>
+   <summary>Kết quả thử nghiệm · SKey 0.5.0 và XKey ee58205</summary>
+   <div class="metrics">
+     <div>Telex trên 8.046 ca<strong>7.913 ca đúng</strong>XKey đạt 6.720 ca</div>
+     <div>Khôi phục nguyên văn<strong>7.084 / 7.217</strong>XKey đạt 5.895 ca</div>
+     <div>Trung vị chi phí lõi<strong>85,48 ns/phím</strong>XKey từ 3.567,42 ns/phím</div>
+   </div>
+   <p>Hai lõi chạy trong cùng tiến trình trên Linux. Đo 5 lượt, mỗi lượt 66.282 phím Telex. Mốc XKey nhanh nhất dùng sự kiện chuẩn bị sẵn và bỏ qua phán quyết chính tả. Chấm đầu ra riêng với thiết lập mặc định. Số liệu trên được đo trước, không phản ánh độ trễ của trình duyệt này.</p>
+   <p>Gần 90% tập gốc kiểm tra khôi phục chữ. Các số liệu dùng Telex mặc định. T1 và T2 là hai biến thể Telex đơn giản. Thử gõ <kbd>gif</kbd> rồi nhấn <kbd>Esc</kbd> để tự chọn cách hiểu một từ có thể thuộc cả hai ngôn ngữ.</p>
+ </details>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const box = el('editor');
+const modes = [el('telex'), el('vni'), el('simple1'), el('simple2')];
+const examples = [['tieengs','Vieejt','dduowngf','qusy','search','whisker'], ['tie61ng','Vie65t','d9uo72ng','ia7']];
+__EDITOR__
+const settings = {method:0, enabled:true, restore:true};
+let engine, editor, preview = false;
+function updateCount(word = '') {
+  el('word').textContent = word || '—';
+  el('count').textContent = Array.from(box.value).length.toLocaleString('vi-VN') + ' ký tự';
+}
+function trace(key, action, current, word, sample) {
+  if (preview && !sample) {
+    preview = false;
+    el('rows').replaceChildren();
+    el('tag').textContent = 'Trực tiếp';
+  }
+  const rows = el('rows');
+  const row = rows.insertRow();
+  const label = document.createElement('kbd');
+  label.textContent = ({8:'⌫',13:'↵',27:'Esc',32:'␣'})[key] || String.fromCodePoint(key);
+  row.insertCell().append(label);
+  row.insertCell().textContent = action === 2 ? word : current || '—';
+  const erased = engine.erased(), added = engine.added();
+  row.insertCell().textContent = (action === 1 || action === 3) ? '−' + erased + '  +' + added : action === 2 ? 'Chốt' : 'Qua';
+  if (rows.rows.length > 8) rows.deleteRow(0);
+  const inserted = Array.from(current).slice(current.length - added).join('');
+  el('last').textContent = action === 2 ? 'Chốt “' + word + '”'
+    : action === 3 ? 'Khôi phục và chốt “' + current + '”'
+    : action === 0 ? 'Để trình duyệt xử lý'
+    : key === 27 ? 'Khôi phục phím gốc'
+    : (erased ? 'Xóa ' + erased : '') + (added ? (erased ? ', thêm ' : 'Thêm ') + '“' + inserted + '”' : '');
+}
+function replay(keys, sample = false) {
+  el('rows').replaceChildren();
+  preview = sample;
+  el('tag').textContent = sample ? 'Ví dụ' : 'Trực tiếp';
+  editor.replay(keys, sample);
+}
+function selectMethod(index) {
+  editor.finish();
+  const method = index === 1 ? 1 : 0;
+  settings.method = method;
+  settings.simple = index > 1 ? index - 1 : 0;
+  modes.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
+  box.placeholder = method ? 'Thử gõ “tie61ng Vie65t”…' : 'Thử gõ “tieengs Vieejt”…';
+  const samples = el('samples');
+  samples.replaceChildren('Gõ mẫu');
+  const samplesForMethod = settings.simple ? ['w','tw','uw', ...examples[0]] : examples[method];
+  for (const keys of samplesForMethod) {
+    const button = document.createElement('button');
+    button.textContent = keys;
+    button.onclick = () => replay(keys);
+    samples.append(button);
+  }
+  replay(samplesForMethod[0], true);
+  box.focus();
+}
+async function boot() {
+  const bytes = Uint8Array.from(atob('__WASM__'), c => c.charCodeAt(0));
+  const result = await WebAssembly.instantiate(bytes, {});
+  engine = result.instance.exports;
+  editor = makeEditor(engine, box, settings, updateCount, trace);
+  modes.forEach((button, index) => {
+    button.disabled = false;
+    button.onclick = () => selectMethod(index);
+  });
+  box.disabled = el('clear').disabled = false;
+  el('clear').onclick = () => {
+    box.value = '';
+    updateCount();
+    editor.reset();
+    preview = false;
+    el('rows').replaceChildren();
+    el('last').textContent = '—';
+    el('tag').textContent = 'Trực tiếp';
+    box.focus();
+  };
+  selectMethod(0);
+  el('status').classList.add('ready');
+  el('status').textContent = 'Chạy ngoại tuyến';
+}
+boot().catch(() => {
+  el('status').textContent = 'Không nạp được bộ gõ. Hãy mở tệp trong trình duyệt hỗ trợ WebAssembly.';
+  box.disabled = true;
+});
+</script>
+</body>
+</html>
