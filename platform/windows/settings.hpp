@@ -158,7 +158,7 @@ struct Preferences {
     // Context-specific fields below are excluded from global settings.
     bool forced=false, excluded=false;
     std::shared_ptr<const Macros> entries;
-    InputBackend backend=InputBackend::TSF;
+    InputBackend backend=InputBackend::Hook;
     DWORD version=0;
     bool writable=true, shortcutsOK=true, backendOK=true, macrosOK=true;
 

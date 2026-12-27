@@ -56,10 +56,12 @@ inline ReleaseInfo parseRelease(const std::string &json) {
     const auto tag=field(root.Get(),L"tag_name");
     if (tag.find_first_not_of(L"v0123456789.")!=std::wstring::npos) return {};
     ReleaseInfo info;
-    info.status=versionStatus(std::string(tag.begin(),tag.end()));
+    std::string ascii;
+    for (wchar_t c:tag) ascii.push_back(static_cast<char>(c));
+    info.status=versionStatus(ascii);
     if (info.status!=UpdateStatus::NewVersion) return info;
     if (tag.front()!=L'v') return {};
-    info.version.assign(tag.begin()+1,tag.end());
+    info.version=ascii.substr(1);
     ComPtr<jsonABI::IJsonArray> assets;
     if (FAILED(root->GetNamedArray(HStringReference(L"assets").Get(),assets.GetAddressOf()))) return info;
     const auto file=info.filename();

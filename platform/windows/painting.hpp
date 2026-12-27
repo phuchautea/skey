@@ -87,6 +87,14 @@ struct Paint {
         Pen p(color(ink),width);
         g.DrawLine(&p,x,y,x2,y2);
     }
+    void symbol(wchar_t code,int cx,int cy,int size,Ink ink) {
+        Font font(L"Segoe MDL2 Assets",REAL(size),FontStyleRegular,UnitPixel);
+        StringFormat fmt;
+        fmt.SetAlignment(StringAlignmentCenter);
+        fmt.SetLineAlignment(StringAlignmentCenter);
+        SolidBrush b(color(ink));
+        g.DrawString(&code,1,&font,PointF(REAL(cx),REAL(cy)),&fmt,&b);
+    }
     void text(const wchar_t *s,int x,int y,int w,int h,int size,Ink ink,
               bool heavy=false,StringAlignment align=StringAlignmentNear) {
         FontFamily normal(L"Segoe UI");

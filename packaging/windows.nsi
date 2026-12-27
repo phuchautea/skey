@@ -134,6 +134,7 @@ Section "Uninstall"
     Abort
   ${EndIf}
   clean:
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "SKey"
   Delete "$SMPROGRAMS\SKey.lnk"
   DeleteRegKey HKLM "${ARP}"
   Delete /REBOOTOK "$INSTDIR\SKey.exe"

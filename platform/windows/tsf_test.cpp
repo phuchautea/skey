@@ -298,6 +298,13 @@ static void run(const std::string &test) {
         h.type("s");
         CHECK(h.text==L"bán" && h.starts==1 && h.reads==2);
     } else if (test=="sandbox") {
+        // After activation the service loses access to its settings. A
+        // volatile root rejects creation of the normal non-volatile subkey.
+        HKEY sandbox=nullptr;
+        CHECK(RegCreateKeyExW(HKEY_CURRENT_USER,L"Sandbox",0,nullptr,REG_OPTION_VOLATILE,
+                              KEY_ALL_ACCESS,nullptr,&sandbox,nullptr)==ERROR_SUCCESS);
+        CHECK(RegOverridePredefKey(HKEY_CURRENT_USER,sandbox)==ERROR_SUCCESS);
+        RegCloseKey(sandbox);
         BYTE keys[256]{};
         keys[VK_CONTROL]=keys[VK_SHIFT]=0x80;
         CHECK(SetKeyboardState(keys));
@@ -362,20 +369,27 @@ static void run(const std::string &test) {
 
 int main(int argc,char **argv) {
     CHECK(argc==2);
+    // A live Hook companion on the user's desktop would suppress TSF
+    // in a client with no settings revision and receive test notifications.
+    auto desktopName=L"SKeyTest-"+std::to_wstring(GetCurrentProcessId());
+    HDESK original=GetThreadDesktop(GetCurrentThreadId());
+    HDESK desktop=CreateDesktopW(desktopName.c_str(),nullptr,nullptr,0,GENERIC_ALL,nullptr);
+    CHECK(desktop && SetThreadDesktop(desktop));
     // Give this process a private HKCU without touching the user's settings.
-    std::wstring path=L"Software\\SKeyTest-"+std::to_wstring(GetCurrentProcessId());
+    std::wstring path=L"Software\\"+desktopName;
     HKEY root=nullptr;
     DWORD created=0;
-    // The normal non-volatile settings subkey cannot be created under a
-    // volatile parent. This exercises an actual failed Registry write.
-    DWORD options=std::string(argv[1])=="sandbox"?REG_OPTION_VOLATILE:0;
-    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER,path.c_str(),0,nullptr,options,KEY_ALL_ACCESS,
+    CHECK(RegCreateKeyExW(HKEY_CURRENT_USER,path.c_str(),0,nullptr,0,KEY_ALL_ACCESS,
                           nullptr,&root,&created)==ERROR_SUCCESS && created==REG_CREATED_NEW_KEY);
     CHECK(RegOverridePredefKey(HKEY_CURRENT_USER,root)==ERROR_SUCCESS);
+    CHECK(Preferences::load().backend==InputBackend::Hook);
+    const auto backend=InputBackend::TSF;
+    CHECK(RegSetKeyValueW(root,settings_key,L"InputBackend",REG_DWORD,&backend,sizeof(backend))==ERROR_SUCCESS);
     BYTE keys[256]{};
     CHECK(SetKeyboardState(keys));
     run(argv[1]);
     CHECK(RegOverridePredefKey(HKEY_CURRENT_USER,nullptr)==ERROR_SUCCESS);
     RegCloseKey(root);
     CHECK(RegDeleteTreeW(HKEY_CURRENT_USER,path.c_str())==ERROR_SUCCESS);
+    CHECK(SetThreadDesktop(original) && CloseDesktop(desktop));
 }
