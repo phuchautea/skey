@@ -19,3 +19,5 @@
 #define I_CURRENT 221
 #define I_NEW 222
 #define I_EXPORT 223
+#define I_CLOSE 224
+#define I_RULE 225

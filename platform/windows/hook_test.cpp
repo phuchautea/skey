@@ -189,6 +189,26 @@ int main(int argc,char **argv) {
         k.keys[VK_SHIFT]=0;
         CHECK(!k.send(VK_CONTROL,LLKHF_UP) && e.toggled && e.prefs.enabled);
         k.keys[VK_CONTROL]=0;
+
+        e.prefs.toggleKey=MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_ALT);
+        CHECK(validChord(e.prefs.toggleKey));
+        auto chord=[&](int alt,bool cancel) {
+            CHECK(!k.send(VK_LCONTROL));
+            k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=0x80;
+            CHECK(!k.send(alt) && !e.toggled);
+            k.keys[VK_MENU]=k.keys[alt]=0x80;
+            if (cancel) CHECK(!k.send('Q') && !e.toggled);
+            CHECK(!k.send(alt,LLKHF_UP) && !e.toggled);
+            k.keys[VK_MENU]=k.keys[alt]=0;
+            CHECK(!k.send(VK_LCONTROL,LLKHF_UP));
+            k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=0;
+        };
+        chord(VK_RMENU,false);
+        CHECK(!e.toggled && e.prefs.enabled);
+        chord(VK_LMENU,true);
+        CHECK(!e.toggled && e.prefs.enabled);
+        chord(VK_LMENU,false);
+        CHECK(e.toggled && !e.prefs.enabled);
     } else if (test=="profiles") {
         e.prefs.remember=e.prefs.macrosOff=true;
         e.prefs.apply(RememberE,false);

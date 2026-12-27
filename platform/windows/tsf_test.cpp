@@ -351,6 +351,38 @@ static void run(const std::string &test) {
         auto p=Preferences::read(true);
         p.macros=true;
         CHECK(p.save() && p.replaceMacros({{L"tm",L"test"}}));
+        p.toggleKey=MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_ALT);
+        CHECK(p.saveShortcuts());
+        auto chord=[&](bool right,bool cancel) {
+            BYTE keys[256]{};
+            keys[VK_CONTROL]=0x80;
+            CHECK(SetKeyboardState(keys) && !h.press(VK_CONTROL));
+            keys[VK_MENU]=keys[right?VK_RMENU:VK_LMENU]=0x80;
+            CHECK(SetKeyboardState(keys) && !h.press(VK_MENU));
+            if (cancel) CHECK(!h.press('q'));
+            for (int vk:{VK_CONTROL,VK_MENU}) {
+                keys[vk]=0;
+                if (vk==VK_MENU) keys[VK_RMENU]=keys[VK_LMENU]=0;
+                CHECK(SetKeyboardState(keys));
+                BOOL route=FALSE,eat=FALSE;
+                CHECK(h.keys->OnTestKeyUp(&h,vk,0,&route)==S_OK);
+                if (route) CHECK(h.keys->OnKeyUp(&h,vk,0,&eat)==S_OK && !eat);
+                if (vk==VK_CONTROL) CHECK(Preferences::read().enabled);
+            }
+        };
+        chord(true,false);
+        CHECK(Preferences::read().enabled);
+        chord(false,true);
+        CHECK(Preferences::read().enabled);
+        chord(false,false);
+        CHECK(!Preferences::read().enabled);
+        p.restoreKey=p.toggleKey;
+        p.toggleKey=Preferences::defaultToggle;
+        CHECK(p.saveShortcuts() && p.save());
+        h.type("as");
+        CHECK(h.text==L"qá");
+        chord(false,false);
+        CHECK(h.text==L"qas" && Preferences::read().enabled);
         auto a=Preferences::readForApp(L"a.exe");
         auto b=Preferences::readForApp(L"b.exe");
         CHECK(a.entries==b.entries && a.macro(L"tm"));

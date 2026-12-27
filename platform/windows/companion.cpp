@@ -118,8 +118,8 @@ struct App {
     Tray tray;
     Flyout fly;
     static constexpr UINT_PTR updateTimer=1,slideTimer=2,clickTimer=3;
-    bool doubleClick=false;
-    static constexpr DWORD slideDuration=140;
+    enum class TrayClick { Idle, Pending, Double };
+    TrayClick trayClick=TrayClick::Idle;
     int sliding=-1;
     DWORD slideStart=0;
     void animateSwitch(int id) {
@@ -930,15 +930,7 @@ void App::button(Paint &c,int id,UINT flags) const {
                     8,8,danger?0xffffff:p.ink);
     } else if (id==Enabled || id==Remember) {
         const bool on=id==Enabled?prefs.enabled:prefs.remember;
-        c.box(8,8,44,24,12,on?p.action:hot?p.group:p.card,on?0:p.muted);
-        const int radius=hot?9:8;
-        int thumb=on?40:20;
-        if (id==sliding) {
-            const float t=1.f-std::min(1.f,float(GetTickCount()-slideStart)/float(slideDuration));
-            const int remaining=int(20*t*t*(3-2*t)+0.5f);
-            thumb+=on?-remaining:remaining;
-        }
-        c.dot(thumb-radius,20-radius,2*radius,on?(dark?p.paper:p.card):p.muted);
+        c.toggle(8,8,p,dark,on,hot,id==sliding?GetTickCount()-slideStart:slideDuration);
     } else if (id==Method) {
         c.box(0,2,r.w,36,8,hot?p.group:p.card,p.line);
         c.text(methods[prefs.method],10,0,r.w-44,r.h,14,p.ink);
@@ -1095,12 +1087,16 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
             // Explorer delivers an up event before the double-click and one after.
             if (l==WM_LBUTTONDBLCLK) {
                 KillTimer(wnd,clickTimer);
-                a->doubleClick=true;
+                a->trayClick=TrayClick::Double;
                 a->openPanel();
             }
-            if (l==WM_LBUTTONDOWN) a->doubleClick=false;
-            if (l==WM_LBUTTONUP && !a->doubleClick)
-                SetTimer(wnd,clickTimer,GetDoubleClickTime(),nullptr);
+            if (l==WM_LBUTTONDOWN && a->trayClick==TrayClick::Double)
+                a->trayClick=TrayClick::Idle;
+            if (l==WM_LBUTTONUP) {
+                if (a->trayClick==TrayClick::Double) a->trayClick=TrayClick::Idle;
+                else if (SetTimer(wnd,clickTimer,GetDoubleClickTime(),nullptr))
+                    a->trayClick=TrayClick::Pending;
+            }
             if (l==NIN_SELECT || l==NIN_KEYSELECT) a->toggleTray();
         }
         return 0;
@@ -1125,9 +1121,10 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         }
         return 0;
     case WM_TIMER:
-        if (w==clickTimer) {
+        if (w==clickTimer && a->trayClick==TrayClick::Pending) {
             KillTimer(wnd,clickTimer);
-            if (!a->doubleClick && IsWindowEnabled(wnd)) a->toggleTray();
+            a->trayClick=TrayClick::Idle;
+            if (IsWindowEnabled(wnd)) a->toggleTray();
         }
         if (w==slideTimer && a->sliding>=0) {
             InvalidateRect(a->child[a->sliding],nullptr,FALSE);
@@ -1258,7 +1255,80 @@ bool App::checkButtons() {
     return ok;
 }
 
-bool checkTraySettings() {
+bool checkDialogs(HINSTANCE instance,HWND owner) {
+    for (bool dark:{false,true}) for (int id:{D_PROFILES,D_MACROS,D_SHORTCUTS}) {
+        Preferences prefs=Preferences::read();
+        SettingsDialog d{id,prefs,L"editor.exe",dark,prefs.toggleKey,prefs.restoreKey,{},{}};
+        HWND w=CreateDialogParamW(instance,MAKEINTRESOURCEW(id),owner,SettingsDialog::proc,
+                                  reinterpret_cast<LPARAM>(&d));
+        if (!w) return false;
+        RECT area{},frame{};
+        GetClientRect(w,&area);
+        GetWindowRect(w,&frame);
+        bool ok=area.right==frame.right-frame.left && area.bottom==frame.bottom-frame.top &&
+                SendMessageW(w,WM_NCHITTEST,0,MAKELPARAM(frame.left+50,frame.top+20))==HTCAPTION;
+        HDC screen=GetDC(w);
+        HDC dc=CreateCompatibleDC(screen);
+        HBITMAP bitmap=CreateCompatibleBitmap(screen,area.right,area.bottom);
+        ReleaseDC(w,screen);
+        auto old=SelectObject(dc,bitmap);
+        const auto &p=dark?night:day;
+        PatBlt(dc,0,0,area.right,area.bottom,BLACKNESS);
+        SendMessageW(w,WM_PRINT,reinterpret_cast<WPARAM>(dc),PRF_CLIENT|PRF_CHILDREN);
+        auto pixel=[&](int x,int y){ return GetPixel(dc,d.px(x),d.px(y)); };
+        if (pixel(2,2)!=rgb(p.paper) || pixel(28,d.keys()?112:96)!=rgb(p.card) ||
+            pixel(409,d.height()-38)!=rgb(p.action)) ok=false;
+        for (HWND child=GetWindow(w,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
+            RECT r{};
+            GetWindowRect(child,&r);
+            if ((GetWindowLongW(child,GWL_STYLE)&(WS_BORDER|WS_VSCROLL|WS_HSCROLL)) ||
+                (GetWindowLongW(child,GWL_EXSTYLE)&WS_EX_CLIENTEDGE) ||
+                r.left<frame.left || r.right>frame.right || r.top<frame.top || r.bottom>frame.bottom)
+                ok=false;
+        }
+        if (d.keys()) {
+            SendDlgItemMessageW(w,I_TOGGLE,WM_KEYDOWN,VK_DELETE,0);
+            if (d.toggle || value(GetDlgItem(w,I_TOGGLE))!=L"Không dùng") ok=false;
+            SendDlgItemMessageW(w,I_DEFAULTS,BM_CLICK,0,0);
+            if (d.toggle!=Preferences::defaultToggle) ok=false;
+        } else {
+            if (!GetDlgItem(w,I_LIST) || pixel(30,204)!=rgb(p.card)) ok=false;
+            // Light starts empty; dark reopens the saved row from the private hive.
+            if (!dark) {
+                bool hint=false;
+                for (int x=200;x<312;++x)
+                    if (pixel(x,248)!=rgb(p.card)) hint=true;
+                if (!hint || SendDlgItemMessageW(w,I_LIST,LB_GETCOUNT,0,0)!=0) ok=false;
+            } else {
+                if (SendDlgItemMessageW(w,I_LIST,LB_GETCOUNT,0,0)!=1) ok=false;
+                SendDlgItemMessageW(w,I_LIST,LB_SETCURSEL,0,0);
+                SendMessageW(w,WM_COMMAND,MAKEWPARAM(I_LIST,LBN_SELCHANGE),
+                             reinterpret_cast<LPARAM>(GetDlgItem(w,I_LIST)));
+                if (!IsWindowEnabled(GetDlgItem(w,I_DELETE))) ok=false;
+            }
+            if (d.macroPage()) {
+                if (!(GetWindowLongW(GetDlgItem(w,I_VALUE),GWL_STYLE)&ES_MULTILINE)) ok=false;
+            } else {
+                if (!dark) SendDlgItemMessageW(w,I_RULE+ForceE,BM_CLICK,0,0);
+                if (d.choice!=ForceE) ok=false;
+            }
+            const auto name=d.macroPage()?L"vn":L"code.exe";
+            if (!dark && ok) {
+                SetDlgItemTextW(w,I_NAME,name);
+                if (d.macroPage()) SetDlgItemTextW(w,I_VALUE,L"Việt\r\nNam");
+                SendDlgItemMessageW(w,I_SAVE,BM_CLICK,0,0);
+            } else if (value(GetDlgItem(w,I_NAME))!=name ||
+                       (d.macroPage() && value(GetDlgItem(w,I_VALUE))!=L"Việt\r\nNam")) ok=false;
+        }
+        SelectObject(dc,old);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        if (!DestroyWindow(w) || IsWindow(w) || !ok) return false;
+    }
+    return true;
+}
+
+bool checkTraySettings(HINSTANCE instance,HWND owner) {
     // Exercise real registry operations under a private HKCU, never the
     // user's Run key or input preferences.
     const auto path=L"Software\\SKeyTrayTest-"+std::to_wstring(GetCurrentProcessId());
@@ -1273,7 +1343,7 @@ bool checkTraySettings() {
         wchar_t value[261]{},module[MAX_PATH]{};
         DWORD bytes=sizeof(value);
         const auto runKey=L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-        ok=!startup.enabled() && startup.set(true) && startup.enabled() &&
+        ok=checkDialogs(instance,owner) && !startup.enabled() && startup.set(true) && startup.enabled() &&
             RegGetValueW(root,runKey,L"SKey",RRF_RT_REG_SZ,nullptr,value,&bytes)==ERROR_SUCCESS &&
             GetModuleFileNameW(nullptr,module,MAX_PATH) && value==L"\""+std::wstring(module)+L"\" --tray" &&
             startup.set(false) && !startup.enabled() &&
@@ -1352,7 +1422,7 @@ bool App::check() {
         SendMessageW(win,WM_COMMAND,MAKEWPARAM(base+id,BN_CLICKED),reinterpret_cast<LPARAM>(child[id]));
     };
     if (!testing || page!=Home || !value(child[Sample]).empty()) return false;
-    if (!checkTraySettings() || !checkFlyout()) return false;
+    if (!checkTraySettings(instance,win) || !checkFlyout()) return false;
     RECT client{};
     GetClientRect(win,&client);
     if (client.right!=px(width) || client.bottom!=px(height())) return false;
@@ -1490,8 +1560,6 @@ bool App::check() {
     };
     if (!trayIcon(ForceV,IDI_TRAY_V) || !trayIcon(ForceE,IDI_TRAY_E) ||
         !trayIcon(Exclude,IDI_TRAY_OFF)) return false;
-    for (auto dialog:{D_PROFILES,D_MACROS,D_SHORTCUTS})
-        if (!FindResourceW(instance,MAKEINTRESOURCEW(dialog),RT_DIALOG)) return false;
     press(HookMode);
     if (prefs.backend!=InputBackend::Hook || !selected(HookMode)) return false;
     press(TsfMode);
@@ -1592,7 +1660,8 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
             continue;
         }
         if (msg.message==WM_KEYUP || msg.message==WM_SYSKEYUP) {
-            if (modifier(msg.wParam)&HIBYTE(modifierChord)) {
+            if ((modifier(msg.wParam)&HIBYTE(modifierChord)) &&
+                !(pressedModifiers()&HIBYTE(modifierChord))) {
                 if (modifierChord==app.prefs.toggleKey) app.click(Enabled);
                 else if (app.page==Preview && app.state.length && app.prefs.escape &&
                          modifierChord==app.prefs.restoreKey)
@@ -1604,7 +1673,7 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
             modifierChord=0;
             if (modifier(msg.wParam)) {
                 auto chord=chordFor(msg.wParam);
-                if (chord==app.prefs.toggleKey || chord==app.prefs.restoreKey) {
+                if (chord && (chord==app.prefs.toggleKey || chord==app.prefs.restoreKey)) {
                     modifierChord=chord;
                     continue;
                 }

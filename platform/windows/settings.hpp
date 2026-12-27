@@ -57,17 +57,28 @@ inline BYTE modifier(WPARAM vk) {
     default: return 0;
     }
 }
+inline BYTE pressedModifiers() {
+    return static_cast<BYTE>((pressed(VK_CONTROL)?HOTKEYF_CONTROL:0) |
+        (pressed(VK_SHIFT)?HOTKEYF_SHIFT:0) | (pressed(VK_MENU)?HOTKEYF_ALT:0));
+}
+inline WORD makeChord(WPARAM vk,BYTE held,bool rightAlt) {
+    // The hook samples before key-down; TSF and the dialog sample after it.
+    // Never arm a modifier-only shortcut from AltGr's synthetic Ctrl + right Alt.
+    const BYTE mod=modifier(vk);
+    const BYTE mods=static_cast<BYTE>(held|mod);
+    if (mod && (mods&HOTKEYF_CONTROL) && (vk==VK_RMENU || rightAlt)) return 0;
+    return MAKEWORD(mod?0:vk,mods);
+}
 inline WORD chordFor(WPARAM vk) {
     if (pressed(VK_LWIN) || pressed(VK_RWIN) || vk>255) return 0;
-    BYTE mods=static_cast<BYTE>((pressed(VK_CONTROL)?HOTKEYF_CONTROL:0) |
-        (pressed(VK_SHIFT)?HOTKEYF_SHIFT:0) | (pressed(VK_MENU)?HOTKEYF_ALT:0) | modifier(vk));
-    return MAKEWORD(modifier(vk)?0:vk,mods);
+    return makeChord(vk,pressedModifiers(),pressed(VK_RMENU));
 }
 inline bool shortcut(WORD chord,WPARAM vk) { return chord && chord==chordFor(vk); }
 inline bool validChord(WORD chord) {
     BYTE vk=LOBYTE(chord),mods=HIBYTE(chord);
     if (!chord) return true;
-    if (!vk) return mods==(HOTKEYF_CONTROL|HOTKEYF_SHIFT) || mods==(HOTKEYF_ALT|HOTKEYF_SHIFT);
+    if (!vk) return mods==(HOTKEYF_CONTROL|HOTKEYF_SHIFT) ||
+                    mods==(HOTKEYF_ALT|HOTKEYF_SHIFT) || mods==(HOTKEYF_CONTROL|HOTKEYF_ALT);
     if (mods & ~(HOTKEYF_CONTROL|HOTKEYF_ALT|HOTKEYF_SHIFT)) return false;
     if (vk==VK_ESCAPE || (vk>=VK_F1 && vk<=VK_F12)) return true;
     return (mods & (HOTKEYF_CONTROL|HOTKEYF_ALT)) &&

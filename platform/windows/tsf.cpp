@@ -598,7 +598,8 @@ public:
     STDMETHODIMP OnKeyUp(ITfContext *ctx, WPARAM vk, LPARAM, BOOL *eat) override {
         if (!eat) return E_POINTER;
         *eat = FALSE;
-        if (!(modifier(vk) & armedMods_) || !active(ctx)) return S_OK;
+        if (!(modifier(vk) & armedMods_) || !active(ctx) || armed_==Command::None) return S_OK;
+        if (pressedModifiers() & armedMods_) return S_OK;
         const Command action = std::exchange(armed_, Command::None);
         try {
             BOOL handled = FALSE;

@@ -30,9 +30,8 @@ inline uint32_t decode(UINT vk, UINT scan, const BYTE *keys, HKL layout,
 
 inline WORD keyChord(UINT vk, const BYTE *keys) {
     if ((keys[VK_LWIN]|keys[VK_RWIN])&0x80) return 0;
-    BYTE mods=static_cast<BYTE>((keys[VK_CONTROL]&0x80?HOTKEYF_CONTROL:0) |
-        (keys[VK_SHIFT]&0x80?HOTKEYF_SHIFT:0) | (keys[VK_MENU]&0x80?HOTKEYF_ALT:0) |
-        modifier(vk));
-    return MAKEWORD(modifier(vk)?0:vk,mods);
+    const BYTE mods=static_cast<BYTE>((keys[VK_CONTROL]&0x80?HOTKEYF_CONTROL:0) |
+        (keys[VK_SHIFT]&0x80?HOTKEYF_SHIFT:0) | (keys[VK_MENU]&0x80?HOTKEYF_ALT:0));
+    return makeChord(vk,mods,(keys[VK_RMENU]&0x80)!=0);
 }
 }

@@ -46,6 +46,7 @@ inline void rounded(GraphicsPath &path,REAL x,REAL y,REAL w,REAL h,REAL r) {
 }
 
 enum class Glyph { Type, Cross, Back, More, Flash, Apps, Write };
+constexpr DWORD slideDuration=140;
 struct Paint {
     Graphics g;
     const REAL pixel;
@@ -114,6 +115,14 @@ struct Paint {
         SolidBrush b(color(ink));
         RectF rect(static_cast<REAL>(x),static_cast<REAL>(y),static_cast<REAL>(w),static_cast<REAL>(h));
         g.DrawString(s,-1,&font,rect,&fmt,&b);
+    }
+    void toggle(int x,int y,const Palette &p,bool dark,bool on,bool hot,DWORD elapsed) {
+        box(x,y,44,24,12,on?p.action:hot?p.group:p.card,on?0:p.muted);
+        const int radius=hot?9:8;
+        const float t=elapsed>=slideDuration?0.f:1.f-float(elapsed)/float(slideDuration);
+        const int remaining=int(20*t*t*(3-2*t)+0.5f);
+        const int thumb=x+(on?32-remaining:12+remaining);
+        dot(thumb-radius,y+12-radius,2*radius,on?(dark?p.paper:p.card):p.muted);
     }
     void icon(Glyph id,int x,int y,Ink ink) {
         auto saved = g.Save();
