@@ -384,19 +384,6 @@ struct App {
         if (id==More) { menu(); return; }
         if (id==Method) { menu(false,true); return; }
         if (id==Quit) { if (!testing) DestroyWindow(win); return; }
-        if (id==UseTSF || id==UseHook) {
-            const auto next=id==UseHook?InputBackend::Hook:InputBackend::TSF;
-            if (testing) prefs.backend=next;
-            else {
-                // Stop before publishing TSF. Publish Hook before installing it.
-                if (next==InputBackend::TSF) hook::stop();
-                if (!Preferences::read().saveBackend(next))
-                    MessageBoxW(win,L"Không lưu được chế độ nhập.",L"SKey",MB_ICONWARNING);
-                syncBackend();
-            }
-            reload();
-            return;
-        }
         if (id==CheckUpdate || id==InstallUpdate) {
             startUpdate(id==CheckUpdate?UpdateAction::Manual:UpdateAction::Install);
             return;
@@ -439,6 +426,19 @@ struct App {
             if (!testing) prefs=Preferences::read();
             const auto previous=prefs;
             switch(id) {
+            case UseTSF: case UseHook:
+                prefs.backend=id==UseHook?InputBackend::Hook:InputBackend::TSF;
+                if (!testing) {
+                    // Stop before publishing TSF. Publish Hook before installing it.
+                    if (prefs.backend==InputBackend::TSF) hook::stop();
+                    if (!prefs.saveBackend(prefs.backend)) {
+                        prefs=previous;
+                        MessageBoxW(win,L"Không lưu được chế độ nhập.",L"SKey",MB_ICONWARNING);
+                    }
+                    syncBackend();
+                }
+                reload();
+                return;
             case Enabled: prefs.enabled=!prefs.enabled; break;
             case Remember: prefs.remember=!prefs.remember; break;
             case Spelling: prefs.spelling=!prefs.spelling; break;
