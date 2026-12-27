@@ -129,9 +129,10 @@ struct App {
         tray.refresh(win,target);
         return target.window;
     }
-    static constexpr UINT_PTR updateTimer=1,slideTimer=2,clickTimer=3;
-    enum class TrayClick { Idle, Pending, Double };
+    static constexpr UINT_PTR updateTimer=1,slideTimer=2;
+    enum class TrayClick { Idle, Toggled, Double };
     TrayClick trayClick=TrayClick::Idle;
+    DWORD trayToggleTime=0;
     int sliding=-1;
     DWORD slideStart=0;
     void animateSwitch(int id) {
@@ -1107,18 +1108,26 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
                 a->click(InstallUpdate);
             }
             if (l==WM_RBUTTONUP || l==WM_CONTEXTMENU) a->openFlyout();
-            // Explorer delivers an up event before the double-click and one after.
+            // Toggle immediately on single click (0 ms delay); if a double-click
+            // follows within GetDoubleClickTime(), undo the first click's toggle
+            // and open the panel cleanly, ignoring the trailing button-up.
             if (l==WM_LBUTTONDBLCLK) {
-                KillTimer(wnd,clickTimer);
+                if (a->trayClick==TrayClick::Toggled && !a->tray.effective.forced &&
+                    GetTickCount()-a->trayToggleTime<=GetDoubleClickTime())
+                    a->click(ToggleHere);
                 a->trayClick=TrayClick::Double;
+                a->dismissFlyout();
                 a->openPanel();
             }
             if (l==WM_LBUTTONDOWN && a->trayClick==TrayClick::Double)
                 a->trayClick=TrayClick::Idle;
             if (l==WM_LBUTTONUP) {
                 if (a->trayClick==TrayClick::Double) a->trayClick=TrayClick::Idle;
-                else if (SetTimer(wnd,clickTimer,GetDoubleClickTime(),nullptr))
-                    a->trayClick=TrayClick::Pending;
+                else {
+                    a->trayToggleTime=GetTickCount();
+                    a->trayClick=TrayClick::Toggled;
+                    a->toggleTray();
+                }
             }
             if (l==NIN_SELECT || l==NIN_KEYSELECT) a->toggleTray();
         }
@@ -1140,11 +1149,6 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         }
         return 0;
     case WM_TIMER:
-        if (w==clickTimer && a->trayClick==TrayClick::Pending) {
-            KillTimer(wnd,clickTimer);
-            a->trayClick=TrayClick::Idle;
-            if (IsWindowEnabled(wnd)) a->toggleTray();
-        }
         if (w==slideTimer && a->sliding>=0) {
             InvalidateRect(a->child[a->sliding],nullptr,FALSE);
             if (GetTickCount()-a->slideStart>=slideDuration) {

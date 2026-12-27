@@ -33,11 +33,9 @@ def glyph(mark, size, ink):
         path, width = S, 2.42
     elif mark == "v":
         path, width = "M4 4.45L8 11.98 12 4.45", 2.85
-    else:  # E
-        width = snap(6) - snap(4)
-        x = snap(4) + width / 2
-        y = snap(3) + width / 2
-        path = f"M{16-x} {y}H{x}V{16-y}H{16-x}M{x} {snap(8-width/2)+width/2}H{15-x}"
+    else:  # E — balanced bold rounded proportions matching V's optical weight
+        width = 2.45
+        path = "M11.15 4.35H4.95V11.65H11.15M4.95 8H10.35"
     return (f'<path fill="none" stroke="{ink}" stroke-width="{width}" '
             f'stroke-linecap="round" stroke-linejoin="round" d="{path}"/>')
 
@@ -82,8 +80,8 @@ def glass(size):
 def tray(mark, size):
     # Bright top edge on dark taskbars, shaded lower lip on light ones.
     top, mid, base, ink = {
-        "v": ("#00C8FF", "#0968E8", "#4531CB", "#FFFFFF"),
-        "e": ("#7B91AE", "#37465F", "#151C2A", "#FFFFFF"),
+        "v": ("#FF5E6C", "#E31E3A", "#9E0B28", "#FFFFFF"),
+        "e": ("#29C7FF", "#0A74F0", "#1E3BC4", "#FFFFFF"),
         "off": ("#E1EAF4", "#B9C6D8", "#899AAF", "#3B4B63"),
     }[mark]
     rim = max(.32, 10 / size)
