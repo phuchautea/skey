@@ -216,7 +216,7 @@ void sk_compose(sk_state *s, uint32_t key)
         return;
     }
     int result = KEEP;
-    if (k == (telex ? 'd' : '9')) result = stroke(p, n, telex);
+    if (k == (uint32_t)(telex ? 'd' : '9')) result = stroke(p, n, telex);
     const nucleus v = find_nucleus(p, n);
     if (result == KEEP && v.end) {
         const unsigned tone = tone_key(s->method, k);

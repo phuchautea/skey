@@ -59,7 +59,7 @@ int sk_step_rules(const sk_state *s, uint32_t key, uint8_t rules, sk_transition 
 #else
 int sk_step(const sk_state *s, uint32_t key, sk_transition *out)
 {
-    enum { rules = 0 };
+    const uint8_t rules = 0;
 #endif
     if (!out || !scalar(key) || !valid(s)) return 0;
     const int letter = ascii_letter(key);
