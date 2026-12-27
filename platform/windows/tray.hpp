@@ -1,6 +1,6 @@
 #pragma once
 #include "resources.h"
-#include "settings.hpp"
+#include "hook.hpp"
 #include <shellapi.h>
 #include <cwchar>
 
@@ -54,8 +54,8 @@ struct Tray {
     bool installed=false, shownEnabled=false, shownExcluded=false;
     std::wstring exe,path;
     Preferences effective;
-    void rememberForeground() {
-        HWND foreground=GetForegroundWindow();
+    void rememberForeground(const ForegroundApp &target) {
+        HWND foreground=target.window;
         DWORD pid=0;
         if (!GetWindowThreadProcessId(foreground,&pid) || pid==GetCurrentProcessId()) return;
         wchar_t cls[100]{};
@@ -63,10 +63,9 @@ struct Tray {
         if (!lstrcmpW(cls,L"Shell_TrayWnd") || !lstrcmpW(cls,L"Shell_SecondaryTrayWnd") ||
             !lstrcmpW(cls,L"NotifyIconOverflowWindow") || !lstrcmpW(cls,L"TopLevelWindowForOverflowXamlIsland") ||
             !lstrcmpW(cls,L"#32768")) return;
-        auto current=processPath(foreground);
-        if (current.empty()) return;
-        path=std::move(current);
-        exe=baseName(path);
+        if (target.path.empty()) return;
+        path=target.path;
+        exe=target.exe;
     }
     static HICON icon(const Preferences &prefs) {
         const int id=prefs.excluded?IDI_TRAY_OFF:prefs.enabled?IDI_TRAY_V:IDI_TRAY_E;
@@ -78,8 +77,11 @@ struct Tray {
         effective=Preferences::readForApp(exe,path,false);
         return !installed || effective.enabled!=shownEnabled || effective.excluded!=shownExcluded;
     }
-    void refresh(HWND w,bool observe=true) {
-        if (observe) rememberForeground();
+    void refresh(HWND w,const ForegroundApp &target={}) {
+        rememberForeground(target);
+        refreshIcon(w);
+    }
+    void refreshIcon(HWND w) {
         if (!refreshState()) return;
         NOTIFYICONDATAW data{};
         data.cbSize=sizeof(data);

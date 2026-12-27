@@ -18,6 +18,7 @@ struct HookEngine {
     HookBatch batch;
     bool toggled=false;
     HookEngine() { trigger.reserve(SK_CAPACITY); }
+    bool hasPending() const { return word.length || macro.prefix_length; }
     void reset();
     void focus(Preferences next, bool changedFocus=true);
     void mouse(WPARAM message);
@@ -32,13 +33,20 @@ private:
     bool plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing=false);
 };
 
+struct ForegroundApp {
+    HWND window=GetForegroundWindow();
+    std::wstring path=processPath(window);
+    std::wstring exe=baseName(path);
+};
+
 // Called only by the companion's message thread.
 namespace hook {
 inline constexpr UINT refreshMessage=WM_APP+16;
 inline constexpr UINT toggleMessage=WM_APP+17;
 bool start(HWND owner);
+bool reinstall(HWND owner);
 void stop();
-void refresh();
+void refresh(const ForegroundApp &target={});
 void saveToggle();
 }
 }

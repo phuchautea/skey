@@ -7,6 +7,19 @@
 
 namespace ui {
 using namespace Gdiplus;
+inline bool ensureGdiPlus() {
+    struct Session {
+        ULONG_PTR token=0;
+        Session() {
+            GdiplusStartupInput input;
+            if (GdiplusStartup(&token,&input,nullptr)!=Ok) token=0;
+        }
+        ~Session() { if (token) GdiplusShutdown(token); }
+    };
+    static Session session;
+    return session.token!=0;
+}
+
 using Ink = unsigned;
 inline Color color(Ink rgb, BYTE alpha = 255) {
     return Color((static_cast<ARGB>(alpha) << 24) | rgb);
@@ -168,7 +181,7 @@ struct Paint {
 template<class Draw>
 void buffered(HDC dc,const RECT &area,float zoom,Ink background,Draw draw) {
     const int w=area.right-area.left,h=area.bottom-area.top;
-    if (w<=0 || h<=0) return;
+    if (w<=0 || h<=0 || !ensureGdiPlus()) return;
     HDC buffer=CreateCompatibleDC(dc);
     HBITMAP bitmap=CreateCompatibleBitmap(dc,w,h);
     HGDIOBJ old=SelectObject(buffer,bitmap);

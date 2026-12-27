@@ -164,6 +164,56 @@ int main(int argc,char **argv) {
         e.mouse(WM_LBUTTONDOWN);
         k.type("s");
         CHECK(k.text==L"as");
+    } else if (test=="pending") {
+        CHECK(!e.hasPending());
+        for (auto button:{WM_LBUTTONDOWN,WM_RBUTTONDOWN,WM_MBUTTONDOWN,WM_XBUTTONDOWN}) {
+            k.type("as");
+            e.mouse(WM_MOUSEMOVE);
+            CHECK(e.hasPending());
+            e.mouse(button);
+            CHECK(!e.hasPending());
+        }
+        k.type("xy ");
+        CHECK(!e.hasPending());
+        e.prefs.macros=false;
+        k.type("as");
+        CHECK(e.hasPending());
+        k.type(" ");
+        CHECK(!e.hasPending());
+        e.prefs.macros=true;
+        k.type("a");
+        CHECK(e.hasPending());
+        k.send(VK_BACK);
+        CHECK(!e.hasPending());
+        k.type("a");
+        k.send(VK_LEFT);
+        CHECK(!e.hasPending());
+        k.type("a");
+        k.send('A',LLKHF_INJECTED);
+        CHECK(!e.hasPending());
+        k.type("a");
+        e.focus(e.prefs);
+        CHECK(!e.hasPending());
+        k.type("a");
+        k.keys[VK_CONTROL]=k.keys[VK_SHIFT]=0x80;
+        CHECK(k.send(VK_SPACE) && !e.prefs.enabled && !e.hasPending());
+        k.send(VK_SPACE,LLKHF_UP);
+        k.keys[VK_CONTROL]=k.keys[VK_SHIFT]=0;
+        k.type("x");
+        CHECK(!e.hasPending());
+        e.prefs.macrosOff=true;
+        k.type("x"); // English macro prefix alone still owns the caret.
+        CHECK(e.hasPending());
+        e.mouse(WM_XBUTTONDOWN);
+        CHECK(!e.hasPending());
+        k.type("y ");
+        CHECK(k.text.substr(k.text.size()-3)==L"xy " && !e.hasPending());
+        k.type("x");
+        auto game=e.prefs;
+        game.apply(Automatic,true);
+        e.focus(game);
+        k.type("x");
+        CHECK(e.prefs.excluded && !e.hasPending());
     } else if (test=="navigation") {
         k.type("a");
         CHECK(!k.send(VK_LEFT));

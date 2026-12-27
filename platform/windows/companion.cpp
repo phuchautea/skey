@@ -9,6 +9,8 @@
 #include <commctrl.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <wtsapi32.h>
+#include <uxtheme.h>
 #include <algorithm>
 #include <string>
 
@@ -54,6 +56,10 @@ constexpr Placement layout[Count] = {
 };
 constexpr int base = 1000;
 
+void trimMemory() {
+    SetProcessWorkingSetSize(GetCurrentProcess(),static_cast<SIZE_T>(-1),static_cast<SIZE_T>(-1));
+}
+
 std::wstring value(HWND edit) {
     std::wstring text(GetWindowTextLengthW(edit)+1,L'\0');
     text.resize(GetWindowTextW(edit,text.data(),static_cast<int>(text.size())));
@@ -94,11 +100,6 @@ struct Flyout {
         if (r.y>=244) r.y+=offset();
         return r;
     }
-    void dismiss() {
-        if (!wnd || !IsWindowVisible(wnd)) return;
-        if (GetCapture()==wnd) ReleaseCapture();
-        ShowWindow(wnd,SW_HIDE);
-    }
     void position(UINT scale);
 };
 
@@ -117,6 +118,17 @@ struct App {
     bool dark = false, testing = false;
     Tray tray;
     Flyout fly;
+    void dismissFlyout() {
+        if (!fly.wnd || !IsWindowVisible(fly.wnd)) return;
+        if (GetCapture()==fly.wnd) ReleaseCapture();
+        if (ShowWindow(fly.wnd,SW_HIDE) && !IsWindowVisible(win)) trimMemory();
+    }
+    HWND refreshForeground() {
+        const ForegroundApp target;
+        hook::refresh(target);
+        tray.refresh(win,target);
+        return target.window;
+    }
     static constexpr UINT_PTR updateTimer=1,slideTimer=2,clickTimer=3;
     enum class TrayClick { Idle, Pending, Double };
     TrayClick trayClick=TrayClick::Idle;
@@ -154,7 +166,7 @@ struct App {
             checking->window=win;
             checking->action=action;
             if (action==UpdateAction::Install) checking->release=available;
-            std::thread(&UpdateJob::run,checking).detach();
+            std::thread(&UpdateJob::run,checking,executable()).detach();
             if (fly.wnd) InvalidateRect(fly.wnd,nullptr,FALSE);
         } catch (...) {
             checking.reset();
@@ -167,7 +179,7 @@ struct App {
         if (!checking || !checking->done) return;
         auto job=std::move(checking);
         const auto &release=job->release;
-        if (job->action!=UpdateAction::Background) fly.dismiss();
+        if (job->action!=UpdateAction::Background) dismissFlyout();
         if (fly.wnd) InvalidateRect(fly.wnd,nullptr,FALSE);
         if (job->action==UpdateAction::Install) {
             if (!job->installer.ready()) {
@@ -246,7 +258,7 @@ struct App {
         }
         // Windows 11 22H2+ provides a system material behind the frame.
         const DWORD backdrop=2;
-        DwmSetWindowAttribute(win,38,&backdrop,sizeof(backdrop));
+        if (IsThemeActive()) DwmSetWindowAttribute(win,38,&backdrop,sizeof(backdrop));
         DeleteObject(bodyBrush);
         bodyBrush = CreateSolidBrush(rgb(p.card));
         invalidate();
@@ -379,7 +391,7 @@ struct App {
         return menu;
     }
     void openPanel(Page target=Home) {
-        fly.dismiss();
+        dismissFlyout();
         show(target);
         if (!testing) {
             ShowWindow(win,SW_RESTORE);
@@ -412,7 +424,7 @@ struct App {
             if (testing) return;
             Startup startup;
             if (!startup.set(!startup.enabled())) {
-                fly.dismiss();
+                dismissFlyout();
                 MessageBoxW(win,L"Không thể thay đổi khởi động cùng Windows.",L"SKey",MB_ICONWARNING);
             }
             fly.startup=startup.enabled();
@@ -456,7 +468,7 @@ struct App {
                                 reinterpret_cast<LPARAM>(&d))==-1)
                 MessageBoxW(win,L"Không mở được tùy chọn.",L"SKey",MB_ICONWARNING);
             reload();
-            tray.refresh(win,false);
+            tray.refreshIcon(win);
             return;
         }
         if (id==ToggleHere) {
@@ -466,7 +478,7 @@ struct App {
                 MessageBoxW(win,L"Không lưu được quy tắc.",L"SKey",MB_ICONWARNING);
             hook::refresh();
             reload();
-            tray.refresh(win,false);
+            tray.refreshIcon(win);
             return;
         }
         if (id==Clear) {
@@ -516,7 +528,7 @@ struct App {
                 animateSwitch(id);
             if (!testing && prefs.autoUpdate!=previous.autoUpdate) syncUpdates();
             if (prefs.theme!=previous.theme) theme();
-            if (!testing) tray.refresh(win,false);
+            if (!testing) tray.refreshIcon(win);
             reset();
             hint.clear();
         }
@@ -596,6 +608,10 @@ struct App {
             MessageBoxW(win,L"Không bật được Hook.",L"SKey",MB_ICONWARNING);
         }
     }
+    void recoverHook() {
+        if (!testing && Preferences::read().backend==InputBackend::Hook)
+            hook::reinstall(win);
+    }
     bool create();
     bool checkButtons();
     bool checkFlyout();
@@ -633,7 +649,7 @@ void Flyout::position(UINT scale) {
 void App::openFlyout() {
     fly.anchor={};
     GetCursorPos(&fly.anchor);
-    fly.dismiss();
+    dismissFlyout();
     if (!testing) {
         tray.refresh(win);
         reload();
@@ -693,7 +709,7 @@ void App::activateItem(int index) {
     if (id==AppRule) id=ShowApps;
     if (id==CheckUpdate && !available.version.empty()) id=InstallUpdate;
     if (id==OpenPanel || id==ShowApps || id==ShowMacros || id==RunAdmin ||
-        id==Quit || id==CheckUpdate || id==InstallUpdate) fly.dismiss();
+        id==Quit || id==CheckUpdate || id==InstallUpdate) dismissFlyout();
     click(id);
     if (fly.wnd) InvalidateRect(fly.wnd,nullptr,FALSE);
 }
@@ -722,9 +738,9 @@ LRESULT CALLBACK App::flyoutProc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         if (IsWindowVisible(wnd)) f.position(HIWORD(w));
         return 0;
     case WM_ACTIVATE:
-        if (LOWORD(w)==WA_INACTIVE) f.dismiss();
+        if (LOWORD(w)==WA_INACTIVE) a->dismissFlyout();
         break;
-    case WM_CLOSE: f.dismiss(); return 0;
+    case WM_CLOSE: a->dismissFlyout(); return 0;
     case WM_MOUSEMOVE: {
         const int next=a->flyoutHit(l);
         if (next!=f.hot || f.focus>=0) {
@@ -757,7 +773,7 @@ LRESULT CALLBACK App::flyoutProc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         InvalidateRect(wnd,nullptr,FALSE);
         return 0;
     case WM_KEYDOWN:
-        if (w==VK_ESCAPE) f.dismiss();
+        if (w==VK_ESCAPE) a->dismissFlyout();
         else if (w==VK_RETURN || w==VK_SPACE) a->activateItem(f.focus);
         else if (w==VK_TAB || w==VK_UP || w==VK_DOWN || w==VK_LEFT || w==VK_RIGHT) {
             const bool prev=w==VK_UP || w==VK_LEFT || (w==VK_TAB && GetKeyState(VK_SHIFT)<0);
@@ -1040,6 +1056,7 @@ bool App::create() {
     position();
     show(Home);
     if (!testing) {
+        WTSRegisterSessionNotification(win,NOTIFY_FOR_THIS_SESSION);
         syncBackend();
         syncUpdates();
         tray.restartMessage=RegisterWindowMessageW(L"TaskbarCreated");
@@ -1077,10 +1094,16 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         return HTCLIENT;
     }
     case WM_CREATE: return a->create()?0:-1;
+    case WM_POWERBROADCAST:
+        if (w==PBT_APMRESUMEAUTOMATIC || w==PBT_APMRESUMESUSPEND) a->recoverHook();
+        return TRUE;
+    case WM_WTSSESSION_CHANGE:
+        if (w==WTS_SESSION_UNLOCK) a->recoverHook();
+        return 0;
     case Tray::message:
         if (!a->testing && IsWindowEnabled(wnd)) {
             if (l==NIN_BALLOONUSERCLICK && !a->available.version.empty()) {
-                a->fly.dismiss();
+                a->dismissFlyout();
                 a->click(InstallUpdate);
             }
             if (l==WM_RBUTTONUP || l==WM_CONTEXTMENU) a->openFlyout();
@@ -1104,19 +1127,15 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         hook::saveToggle();
         return 0;
     case hook::refreshMessage:
-        if (!a->testing) {
-            hook::refresh();
-            a->tray.refresh(wnd);
-        }
+        if (!a->testing) a->refreshForeground();
         return 0;
     case tray_changed:
         if (!a->testing) {
             a->syncBackend();
             a->syncUpdates();
-            hook::refresh();
-            a->tray.refresh(wnd);
+            const HWND foreground=a->refreshForeground();
             if (IsWindowVisible(a->fly.wnd) ||
-                (IsWindowVisible(wnd) && IsWindowEnabled(wnd) && GetForegroundWindow()!=wnd))
+                (IsWindowVisible(wnd) && IsWindowEnabled(wnd) && foreground!=wnd))
                 a->reload();
         }
         return 0;
@@ -1142,7 +1161,10 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         a->finishUpdate();
         return 0;
     case WM_CLOSE:
-        if (a->tray.installed && !a->testing) { ShowWindow(wnd,SW_HIDE); return 0; }
+        if (a->tray.installed && !a->testing) {
+            if (ShowWindow(wnd,SW_HIDE) && !IsWindowVisible(a->fly.wnd)) trimMemory();
+            return 0;
+        }
         return DefWindowProcW(wnd,msg,w,l);
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: {
@@ -1207,7 +1229,10 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
             DestroyWindow(a->fly.wnd);
             a->fly.wnd=nullptr;
         }
-        if (!a->testing) hook::stop();
+        if (!a->testing) {
+            WTSUnRegisterSessionNotification(wnd);
+            hook::stop();
+        }
         a->tray.remove(wnd);
         PostQuitMessage(0);
         return 0;
@@ -1649,7 +1674,7 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
         UpdateWindow(wnd);
         SendMessageW(wnd,WM_CHANGEUISTATE,MAKEWPARAM(UIS_SET,UISF_HIDEFOCUS),0);
         SetFocus(app.first());
-    }
+    } else trimMemory();
     MSG msg{};
     WORD modifierChord=0;
     while (GetMessageW(&msg,nullptr,0,0)>0) {
@@ -1718,13 +1743,12 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
 }
 
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR command,int display) {
+    if (command && !lstrcmpW(command,L"--check-update")) {
+        try { return writeUpdateResult(queryRelease()); }
+        catch (...) { return writeUpdateResult({}); }
+    }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_STANDARD_CLASSES};
     InitCommonControlsEx(&controls);
-    ULONG_PTR token=0;
-    GdiplusStartupInput input;
-    if (GdiplusStartup(&token,&input,nullptr)!=Ok) return 1;
-    int result=run(instance,display,command?command:L"");
-    GdiplusShutdown(token);
-    return result;
+    return run(instance,display,command?command:L"");
 }

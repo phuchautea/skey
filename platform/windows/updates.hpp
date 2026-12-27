@@ -17,6 +17,13 @@ namespace sk_win {
 inline constexpr UINT update_result=WM_APP+10;
 inline constexpr wchar_t releases_url[]=L"https://github.com/vuhoanglam/skey/releases";
 
+inline bool releaseAssetURL(const std::wstring &url,const std::wstring &tag,const std::wstring &name) {
+    std::wstring host,target;
+    return githubURL(url,host,target) && target.find(L'?')==std::wstring::npos &&
+        target.substr(target.rfind(L'/')+1)==name &&
+        (host!=L"github.com" || target==L"/vuhoanglam/skey/releases/download/"+tag+L"/"+name);
+}
+
 // Use the Windows JSON parser so release notes and nested objects cannot
 // supply fields. Only the selected asset's browser_download_url is usable.
 inline ReleaseInfo parseRelease(const std::string &json) {
@@ -81,11 +88,7 @@ inline ReleaseInfo parseRelease(const std::string &json) {
             (FAILED(size->GetNumber(&bytes)) || bytes<=0 ||
              bytes>(name==installer?installer_limit:metadata_limit))) return {};
         url=field(asset.Get(),L"browser_download_url");
-        std::wstring host,target;
-        if (!githubURL(url,host,target) || target.find(L'?')!=std::wstring::npos ||
-            target.substr(target.rfind(L'/')+1)!=name ||
-            (host==L"github.com" && target!=L"/vuhoanglam/skey/releases/download/"+tag+L"/"+name))
-            return {};
+        if (!releaseAssetURL(url,tag,name)) return {};
     }
     return {};
 }
@@ -149,6 +152,97 @@ inline ReleaseInfo queryRelease() {
     std::string json;
     DWORD status=metadata(L"https://api.github.com/repos/vuhoanglam/skey/releases/latest",json);
     return status==200 ? parseRelease(json) : ReleaseInfo{};
+}
+
+// Tags and validated asset URLs are ASCII, a strict subset of UTF-8.
+inline std::string updateLine(const ReleaseInfo &info) {
+    if (info.status==UpdateStatus::Current) return "CURRENT\n";
+    if (info.status!=UpdateStatus::NewVersion) return "NONE\n";
+    std::string line="NEW\t"+info.version+"\tv"+info.version;
+    for (const auto *url:{&info.installer,&info.sums}) {
+        line+='\t';
+        for (wchar_t c:*url) line+=static_cast<char>(c);
+    }
+    return line+'\n';
+}
+
+inline ReleaseInfo parseUpdateLine(const std::string &line) {
+    ReleaseInfo info;
+    if (line=="CURRENT\n") {
+        info.status=UpdateStatus::Current;
+        return info;
+    }
+    if (line.compare(0,4,"NEW\t") || line.back()!='\n') return {};
+    auto versionEnd=line.find('\t',4);
+    if (versionEnd==std::string::npos) return {};
+    info.version=line.substr(4,versionEnd-4);
+    const auto tag="v"+info.version;
+    info.status=versionStatus(tag);
+    if (info.status!=UpdateStatus::NewVersion || line.compare(versionEnd+1,tag.size()+1,tag+"\t"))
+        return {};
+    auto start=versionEnd+tag.size()+2;
+    auto split=line.find('\t',start);
+    if (split==std::string::npos) return {};
+    info.installer.assign(line.begin()+start,line.begin()+split);
+    info.sums.assign(line.begin()+split+1,line.end()-1);
+    const std::wstring wideTag(tag.begin(),tag.end());
+    const auto file=info.filename();
+    if ((!info.installer.empty() && !releaseAssetURL(info.installer,wideTag,{file.begin(),file.end()})) ||
+        (!info.sums.empty() && !releaseAssetURL(info.sums,wideTag,L"SHA256SUMS.txt"))) return {};
+    return info;
+}
+
+inline int writeUpdateResult(const ReleaseInfo &info) {
+    const auto line=updateLine(info);
+    DWORD written=0;
+    return WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),line.data(),static_cast<DWORD>(line.size()),
+                     &written,nullptr) && written==line.size()?0:1;
+}
+
+inline ReleaseInfo checkInChild(const std::wstring &exe) {
+    if (exe.empty()) return {};
+    using Handle=std::unique_ptr<void,decltype(&CloseHandle)>;
+    // Fit both 16 KiB URLs and the bounded version fields in a single write.
+    constexpr DWORD capacity=2*16384+128;
+    HANDLE in,out;
+    if (!CreatePipe(&in,&out,nullptr,capacity)) return {};
+    Handle reader(in,CloseHandle),writer(out,CloseHandle);
+    if (!SetHandleInformation(out,HANDLE_FLAG_INHERIT,HANDLE_FLAG_INHERIT)) return {};
+
+    // Inherit only stdout, even if another thread holds inheritable handles.
+    auto args=L"\""+exe+L"\" --check-update";
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb=sizeof(startup);
+    startup.StartupInfo.dwFlags=STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdOutput=out;
+    SIZE_T size=0;
+    InitializeProcThreadAttributeList(nullptr,1,0,&size);
+    auto storage=std::make_unique<BYTE[]>(size);
+    auto list=reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.get());
+    if (!InitializeProcThreadAttributeList(list,1,0,&size)) return {};
+    startup.lpAttributeList=list;
+    PROCESS_INFORMATION child{};
+    const bool started=UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                                 &out,sizeof(out),nullptr,nullptr) &&
+        CreateProcessW(exe.c_str(),args.data(),nullptr,nullptr,TRUE,
+                       CREATE_NO_WINDOW|EXTENDED_STARTUPINFO_PRESENT,nullptr,nullptr,
+                       &startup.StartupInfo,&child);
+    DeleteProcThreadAttributeList(list);
+    if (!started) return {};
+    CloseHandle(child.hThread);
+    Handle process(child.hProcess,CloseHandle);
+    writer.reset();
+    if (WaitForSingleObject(process.get(),60000)!=WAIT_OBJECT_0) {
+        TerminateProcess(process.get(),1);
+        return {};
+    }
+    DWORD code=0,bytes=0;
+    if (!GetExitCodeProcess(process.get(),&code) || code ||
+        !PeekNamedPipe(in,nullptr,0,nullptr,&bytes,nullptr) || !bytes || bytes>capacity) return {};
+    std::string line(bytes,0);
+    DWORD read=0;
+    if (!ReadFile(in,line.data(),bytes,&read,nullptr) || read!=bytes) return {};
+    return parseUpdateLine(line);
 }
 
 inline bool verifyInstaller(HANDLE file,const std::string &expected) {
@@ -281,10 +375,10 @@ struct UpdateJob {
     ReleaseInfo release;
     Installer installer;
     std::atomic<bool> done{false};
-    void run() {
+    void run(const std::wstring &exe) {
         try {
             if (action==UpdateAction::Install) installer.fetch(release);
-            else release=queryRelease();
+            else release=checkInChild(exe);
         } catch (...) { /* Report unavailable or unverified. */ }
         done=true;
         PostMessageW(window,update_result,0,0);

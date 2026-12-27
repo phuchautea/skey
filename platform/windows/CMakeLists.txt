@@ -35,8 +35,8 @@ if(BUILD_TESTING)
   windows_cases(tsf_mock "tsf_test.cpp;tsf.cpp"
     composition terminated transitory selection caret suggestion sandbox denied reentrant escape backend resume macros settings)
   windows_cases(hook_engine "hook_test.cpp;hook.cpp"
-    injected unicode altgr isolation focus click navigation chords toggle profiles rules restore restore_chord autocomplete)
-  windows_cases(updates "updates_test.cpp" release urls checksum cng)
+    injected unicode altgr isolation focus click pending navigation chords toggle profiles rules restore restore_chord autocomplete)
+  windows_cases(updates "updates_test.cpp" release child urls checksum cng)
   target_link_libraries(updates PRIVATE runtimeobject winhttp bcrypt shell32)
   add_executable(skey_tsf_keys key_test.cpp)
   target_compile_features(skey_tsf_keys PRIVATE cxx_std_17)
@@ -72,10 +72,14 @@ target_compile_definitions(skey_app PRIVATE
   $<$<BOOL:${SKEY_TSF_VNI}>:SKEY_TSF_VNI>)
 target_include_directories(skey_app PRIVATE ../shared)
 target_link_libraries(skey_app PRIVATE skey gdiplus gdi32 user32 ole32
-  shell32 comctl32 comdlg32 dwmapi uxtheme advapi32 winhttp uuid runtimeobject bcrypt)
+  shell32 comctl32 comdlg32 dwmapi uxtheme advapi32 winhttp uuid runtimeobject bcrypt wtsapi32)
 set_target_properties(skey_app PROPERTIES OUTPUT_NAME SKey)
 if(MSVC)
   target_sources(skey_app PRIVATE companion.manifest)
+  target_link_libraries(skey_app PRIVATE delayimp.lib)
+  target_link_options(skey_app PRIVATE
+    /DELAYLOAD:gdiplus.dll /DELAYLOAD:winhttp.dll /DELAYLOAD:comdlg32.dll
+    /DELAYLOAD:dwmapi.dll /DELAYLOAD:uxtheme.dll /DELAYLOAD:bcrypt.dll /DELAYLOAD:wtsapi32.dll)
   target_compile_options(skey_app PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/W4;/permissive->" "$<$<COMPILE_LANGUAGE:RC>:/c65001>")
 elseif(MINGW)
   target_compile_options(skey_app PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic>")

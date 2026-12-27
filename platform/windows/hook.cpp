@@ -194,8 +194,28 @@ HWINEVENTHOOK focusHook=nullptr, foregroundHook=nullptr;
 std::wstring app;
 bool dirty=false, pending=false;
 
-void invalidate() {
+LRESULT CALLBACK mouse(int code, WPARAM message, LPARAM data);
+
+void syncMouse() {
+    if (engine.hasPending()) {
+        if (!mouseHook) {
+            mouseHook=SetWindowsHookExW(WH_MOUSE_LL,mouse,GetModuleHandleW(nullptr),0);
+            // Without click detection we cannot safely edit a previous suffix.
+            if (!mouseHook) engine.reset();
+        }
+    } else if (mouseHook) {
+        UnhookWindowsHookEx(mouseHook);
+        mouseHook=nullptr;
+    }
+}
+
+void resetComposition() {
     engine.reset();
+    syncMouse();
+}
+
+void invalidate() {
+    resetComposition();
     if (!pending) pending=PostMessageW(window,refreshMessage,0,0)!=FALSE;
 }
 void CALLBACK focusEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG, DWORD, DWORD) {
@@ -203,7 +223,10 @@ void CALLBACK focusEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG, LONG, DWOR
         (hwnd && GetAncestor(hwnd,GA_ROOT)==GetForegroundWindow()))) invalidate();
 }
 LRESULT CALLBACK mouse(int code, WPARAM message, LPARAM data) {
-    if (code==HC_ACTION) engine.mouse(message);
+    if (code==HC_ACTION) {
+        engine.mouse(message);
+        syncMouse();
+    }
     return CallNextHookEx(nullptr,code,message,data);
 }
 
@@ -214,7 +237,7 @@ LRESULT CALLBACK keyboard(int code, WPARAM message, LPARAM data) {
     const auto &event=*reinterpret_cast<const KBDLLHOOKSTRUCT *>(data);
     if (event.flags&LLKHF_INJECTED) {
         if (event.dwExtraInfo!=hookTag && !(event.flags&LLKHF_UP) && !modifier(event.vkCode))
-            engine.reset();
+            resetComposition();
         return CallNextHookEx(nullptr,code,message,data);
     }
     if (GetForegroundWindow()!=foreground) invalidate();
@@ -226,13 +249,14 @@ LRESULT CALLBACK keyboard(int code, WPARAM message, LPARAM data) {
         keys[VK_CAPITAL]=GetKeyState(VK_CAPITAL)&1;
         HKL layout=GetKeyboardLayout(GetWindowThreadProcessId(foreground,nullptr));
         bool eat=engine.dispatch(event,keys,layout);
+        syncMouse();
         if (engine.toggled && !dirty)
             dirty=PostMessageW(window,toggleMessage,0,0)!=FALSE;
         auto &batch=engine.batch;
         if (batch.count) {
             const UINT sent=SendInput(batch.count,batch.events,sizeof(INPUT));
             if (sent!=batch.count) {
-                engine.reset();
+                resetComposition();
                 if (!sent) eat=false;
             }
         }
@@ -248,34 +272,33 @@ void saveToggle() {
     engine.prefs.persistMode(app);
 }
 
-void refresh() {
+void refresh(const ForegroundApp &target) {
     if (!window) return;
     saveToggle();
-    const HWND target=GetForegroundWindow();
-    const bool changedFocus=pending || target!=foreground;
+    const bool changedFocus=pending || target.window!=foreground;
     if (!changedFocus && engine.prefs.version==revision()) return;
-    foreground=target;
-    auto path=processPath(foreground);
-    app=baseName(path);
-    auto prefs=Preferences::readForApp(app,path);
+    foreground=target.window;
+    app=target.exe;
+    auto prefs=Preferences::readForApp(app,target.path);
     DWORD pid=0;
     GetWindowThreadProcessId(foreground,&pid);
     if (pid==GetCurrentProcessId() || app.empty()) prefs.excluded=true;
     engine.focus(std::move(prefs),changedFocus);
+    syncMouse();
     pending=false;
 }
 
 void stop() {
     if (keyboardHook) UnhookWindowsHookEx(keyboardHook);
-    if (mouseHook) UnhookWindowsHookEx(mouseHook);
+    resetComposition();
     if (focusHook) UnhookWinEvent(focusHook);
     if (foregroundHook) UnhookWinEvent(foregroundHook);
     if (window) RemovePropW(window,hookProperty);
-    keyboardHook=mouseHook=nullptr;
+    keyboardHook=nullptr;
     focusHook=foregroundHook=nullptr;
     foreground=window=nullptr;
     saveToggle();
-    engine.reset();
+    pending=false;
 }
 
 bool start(HWND owner) {
@@ -289,11 +312,15 @@ bool start(HWND owner) {
                              focusEvent,0,0,WINEVENT_OUTOFCONTEXT);
     foregroundHook=SetWinEventHook(EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND,nullptr,
                                   focusEvent,0,0,WINEVENT_OUTOFCONTEXT);
-    mouseHook=SetWindowsHookExW(WH_MOUSE_LL,mouse,module,0);
     keyboardHook=SetWindowsHookExW(WH_KEYBOARD_LL,keyboard,module,0);
-    if (keyboardHook && mouseHook && focusHook && foregroundHook) return true;
+    if (keyboardHook && focusHook && foregroundHook) return true;
     stop();
     return false;
+}
+
+bool reinstall(HWND owner) {
+    stop();
+    return start(owner);
 }
 }
 }

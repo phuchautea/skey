@@ -20,6 +20,7 @@ static ReleaseInfo release(std::string prefix=base,std::string name=file,std::st
 int main(int argc,char **argv) {
     if (argc!=2) return 2;
     std::string test=argv[1];
+    if (test=="--check-update") return writeUpdateResult(release());
     if (test=="release") {
         auto info=release();
         CHECK(info.installable() && info.version=="0.10.1" && info.filename()==file);
@@ -40,6 +41,27 @@ int main(int argc,char **argv) {
         CHECK(parseRelease(R"({"tag_name":"v0.6.0","prerelease":true})").status==UpdateStatus::Unavailable);
         CHECK(parseRelease(R"({"tag_name":"v0.6.0-rc"})").status==UpdateStatus::Unavailable);
         CHECK(parseRelease(R"({"message":"Not Found"})").status==UpdateStatus::Unavailable);
+    } else if (test=="child") {
+        const auto header=std::string("NEW\t0.10.1\tv0.10.1\t");
+        const auto assets=base+file+"\t"+base+"SHA256SUMS.txt\n";
+        CHECK(updateLine(release())==header+assets);
+        CHECK(updateLine({})=="NONE\n");
+        CHECK(parseUpdateLine("NONE\n").status==UpdateStatus::Unavailable);
+        CHECK(parseUpdateLine("CURRENT\n").status==UpdateStatus::Current);
+        CHECK(updateLine(parseUpdateLine("CURRENT\n"))=="CURRENT\n");
+        auto missing=parseUpdateLine(header+"\t\n");
+        CHECK(missing.status==UpdateStatus::NewVersion && missing.version=="0.10.1" && !missing.installable());
+        for (auto line:{header+assets+"NONE\n",header+assets.substr(0,assets.size()-1),
+                        header+"https://example.org/"+file+"\t\n",header+base+"wrong.exe\t\n",
+                        "NEW\t0.10.1\tv0.10.2\t"+assets,"NEW\t0.1.0\tv0.1.0\t"+assets,
+                        header+base+file+"\t"+base+"SHA256SUMS.txt\t\n"})
+            CHECK(parseUpdateLine(line).status==UpdateStatus::Unavailable);
+        UpdateJob job{};
+        job.action=UpdateAction::Background;
+        job.run(std::filesystem::absolute(argv[0]).wstring());
+        const auto &info=job.release;
+        CHECK(job.done && info.installable() && info.version=="0.10.1");
+        CHECK(info.installer==release().installer && info.sums==release().sums);
     } else if (test=="urls") {
         CHECK(!release("http://github.com/").installable());
         CHECK(!release("https://github.com.evil.test/").installable());
