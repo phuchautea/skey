@@ -1,4 +1,4 @@
-SKey 0.5.0  ·  Windows x64
+SKey 0.5.1  ·  Windows x64
 Bản thử nghiệm chưa ký số
 
 Mở SKey.exe. Bấm … → Gõ thử, chọn bàn phím tiếng Anh của Windows
