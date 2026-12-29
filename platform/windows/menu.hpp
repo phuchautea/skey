@@ -185,6 +185,7 @@ class Menu {
         int row=-1;
         if (!hit(at,n,row) || (n+1<levels.size() && levels[n+1].from==row)) return;
         trim(n+1);
+        light(n,row); // the pointer may have moved since the last mouse message
         if (row>=0 && levels[n].rows[static_cast<size_t>(row)].sub) expand(n,false);
     }
     void typed(wchar_t letter) {
@@ -204,10 +205,14 @@ class Menu {
         light(levels.size()-1,found);
         if (matches==1) activate(levels.size()-1,true);
     }
-    // From a message sent while track waits, which has to be woken.
+    // Closed from outside. track may be waiting, or dispatching a message that
+    // opened a dialog, so take the panels off the screen without it.
     void close() {
+        if (done) return;
         done=true;
-        PostMessageW(levels[0].wnd,WM_NULL,0,0);
+        if (GetCapture()==levels[0].wnd) ReleaseCapture();
+        for (const auto &level:levels) ShowWindow(level.wnd,SW_HIDE);
+        PostThreadMessageW(GetCurrentThreadId(),WM_NULL,0,0);
     }
     void paint(const Level &level,Paint &c) const {
         const int w=MulDiv(level.w,96,static_cast<int>(dpi));
@@ -278,6 +283,7 @@ public:
 
     // Returns false once the menu has closed.
     bool key(WPARAM vk) {
+        KillTimer(levels[0].wnd,1); // the keyboard takes over from the pointer
         const size_t last=levels.size()-1;
         const auto &level=levels[last];
         const bool sub=level.hot>=0 && level.rows[static_cast<size_t>(level.hot)].sub;
@@ -312,14 +318,14 @@ public:
         SetWindowSubclass(owner,watch,1,reinterpret_cast<DWORD_PTR>(this));
         SetCapture(levels[0].wnd);
         MSG msg{};
+        bool late=false;
         while (!done) {
             const BOOL got=GetMessageW(&msg,nullptr,0,0);
             if (got<=0) {
                 if (!got) PostQuitMessage(static_cast<int>(msg.wParam));
                 break;
             }
-            // Closed while waiting, so this message was never the menu's to drop.
-            if (done) { DispatchMessageW(&msg); break; }
+            if ((late=done)) break;
             size_t n=0;
             int row=-1;
             if (msg.message==WM_KEYDOWN || msg.message==WM_SYSKEYDOWN) {
@@ -334,12 +340,15 @@ public:
                     light(n,row);
                     activate(n,false);
                 }
-            } else if (msg.message<WM_MOUSEFIRST || msg.message>WM_MOUSELAST) DispatchMessageW(&msg);
+            } else if ((msg.message<WM_KEYFIRST || msg.message>WM_KEYLAST) &&
+                       (msg.message<WM_MOUSEFIRST || msg.message>WM_MOUSELAST)) DispatchMessageW(&msg);
         }
         RemoveWindowSubclass(owner,watch,1);
         done=true;
         if (GetCapture()==levels[0].wnd) ReleaseCapture();
         trim(0);
+        // Closed while waiting, so this message was never the menu's to drop.
+        if (late) DispatchMessageW(&msg);
         return chosen;
     }
 };
