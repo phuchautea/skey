@@ -15,14 +15,14 @@ The build stages `platform/shared/logo.png` as the single layer of an Icon Compo
 
 The build links the C sources into a universal arm64/x86_64 executable and runs the native slice of the headless Swift smoke suite. It signs the local build ad hoc. The installer puts only SKey.app in Applications. Quit any running copy before upgrading, then open /Applications/SKey.app. Do not run a development copy at the same time.
 
-Click **Cấp quyền Accessibility…** in the menu or **Chung**. SKey opens System Settings → Privacy & Security → Accessibility (called **Device Control and Data Access** on macOS 27). If SKey is missing, drag its icon from the guide into the list. Turn on SKey and confirm with macOS. SKey checks trust every 1.5 seconds, closes the guide and starts typing without a relaunch.
+Click **Cấp quyền Accessibility…** in the menu or at the top of **Bảng điều khiển… → Kiểu gõ**. SKey opens System Settings → Privacy & Security → Accessibility (called **Device Control and Data Access** on macOS 27). If SKey is missing, drag its icon from the guide into the list. Turn on SKey and confirm with macOS. SKey checks trust every 1.5 seconds, closes the guide and starts typing without a relaunch.
 
-Rebuilding an ad hoc app may require granting permission again. **Chung** controls launch at login. To uninstall, disable launch at login, quit SKey and remove the app and its Accessibility permission.
+Rebuilding an ad hoc app may require granting permission again. **Hệ thống** controls launch at login and the appearance of SKey. To uninstall, disable launch at login, quit SKey and remove the app and its Accessibility permission.
 
 ## Use
 
 - **Control + Shift + Space** toggles Vietnamese/English; **Escape** restores the active word. In **Phím tắt**, record F1–F12, a modified letter, digit or Space, or press and release two or more modifiers together. Modifier-only shortcuts fire on final release unless another key intervened.
-- **Kiểu gõ & Quy tắc** shows how each Telex variant handles `w` and `tw`. **Tự khôi phục từ tiếng Anh** is off for new users. Existing settings keep their previous behavior.
+- The settings window opens on **Kiểu gõ**. Choose the default language and input method here. The picker shows how each Telex variant handles `w` and `tw`. **Tự khôi phục từ tiếng Anh** is off for new users. Existing settings keep their previous behavior.
 - **Hỗ trợ ô có gợi ý** controls inline completion. Before replacing text, SKey can clear a highlighted suggestion with a temporary narrow space in any non-terminal app. An unreadable selection counts only in Spotlight, Raycast, Alfred and browser address or start-page contexts (including missing browser roles). A readable empty selection always wins.
 - **Ứng dụng** can remember V/E per bundle, force a language or exclude an app (including macros and shortcuts). Remote desktop clients, VMs and iOS Simulator are excluded by default. Explicit language rules override these defaults and game detection. Settings uses native input so the shortcut recorder and macro definitions are not transformed.
 - **Gõ tắt (Macro)** accepts 1–32 ASCII letters/digits per trigger, 1–1,024 UTF-16 units per expansion and up to 4,096 entries. Import UTF-8 or BOM-marked UTF-16 files up to 16 MiB using colon, equals or tab separators. Space, Return, Tab or ASCII punctuation expands the original trigger, delivering the delimiter once.
