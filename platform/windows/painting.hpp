@@ -27,7 +27,7 @@ inline bool ensureGdiPlus() {
 using Ink = ARGB;
 
 struct Palette {
-    Ink panel,frame;           // canvas and sidebar: the desktop only tints them
+    Ink panel,frame;           // canvas and the clearer glass of the sidebar
     Ink solidPanel,solidFrame; // the same two without a system material
     Ink rim;                   // hairline around a window
     Ink ink,muted,line;
@@ -39,12 +39,12 @@ struct Palette {
     Ink field;                 // opaque, because native edits cannot blend
     REAL corner=0;             // radius DWM cuts from the window
 };
-constexpr Palette night{0xee202124,0xe42d2f33,0xff202124,0xff2d2f33,0x1effffff,0xf5ffffff,0x9effffff,0x17ffffff,
+constexpr Palette night{0x700b0d11,0x4a0b0d11,0xff202124,0xff2d2f33,0x1effffff,0xf5ffffff,0x9effffff,0x17ffffff,
                         0x12ffffff,0x1affffff,0x4d000000,
                         0x2effffff,0x14ffffff,0x40000000,
                         0xfff4f4f5,0xff17181b,0x33ffffff,0xe0ffffff,
                         0xffffb545,0xffff8a7d,0xff141518};
-constexpr Palette day{0xeef0f1f4,0xe4e3e5ea,0xfff0f1f4,0xffe3e5ea,0x1e000000,0xf0141518,0xa8141518,0x16000000,
+constexpr Palette day{0x78f6f7f9,0x42f6f7f9,0xfff0f1f4,0xffe3e5ea,0x1e000000,0xf0141518,0xa8141518,0x16000000,
                       0x8cffffff,0x0f000000,0x14000000,
                       0xf5ffffff,0x14000000,0x1a000000,
                       0xff1d1e22,0xffffffff,0x2b000000,0xffffffff,
@@ -299,8 +299,7 @@ struct Paint {
         g.TranslateTransform(REAL(x),REAL(y));
         g.ScaleTransform(zoom,zoom);
     }
-    // One flat pane inside an even hairline. A sidebar stands apart by
-    // brightness alone.
+    // One flat pane inside an even hairline, clearer under a sidebar.
     void canvas(int w,int h,const Palette &p,int side=0) {
         SolidBrush panel{Color(p.panel)},glass{Color(p.frame)};
         g.FillRectangle(&panel,side-!side,-1,w+2-side,h+2);

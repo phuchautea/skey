@@ -136,6 +136,9 @@ private struct SettingsContent: View {
         case .about:
             Section("SKey \(Updater.version)") {
                 Text("Bộ gõ tiếng Việt cho Windows và macOS · Telex và VNI")
+                LabeledContent("Tác giả") {
+                    Link("Vu Hoang Lam · vhlam.com", destination: URL(string: "https://vhlam.com")!)
+                }
                 Link("Trang phát hành", destination: ReleaseInfo.releases)
             }
             Section("Phiên bản") {

@@ -19,7 +19,7 @@ The GUI target is `skey_app`. With a single-configuration generator such as Ninj
 
 ## How the panel is drawn
 
-`painting.hpp` holds both palettes and every primitive. Surfaces are premultiplied ARGB bitmaps drawn with GDI+ and copied over the window, alpha included. Fills and borders are flat. On Windows 11 22H2 and later DWM shows its live acrylic behind them, which tints the canvas slightly. Older systems, high contrast and **Transparency effects** switched off get the same layers over an opaque canvas. Owner-drawn children first repeat their parent's pixels, so a new control needs no background colour of its own. Text and icons go through `Writer`, which takes glyph coverage from DirectWrite: GDI+ rounds stems to whole pixels and makes capitals look bold.
+`painting.hpp` holds both palettes and every primitive. Surfaces are premultiplied ARGB bitmaps drawn with GDI+ and copied over the window, alpha included. Fills and borders are flat. On Windows 11 22H2 and later DWM shows its live acrylic behind them. The canvas lets more than half of it through and the sidebar more still. Older systems, high contrast and **Transparency effects** switched off get the same layers over an opaque canvas. Owner-drawn children first repeat their parent's pixels, so a new control needs no background colour of its own. Text and icons go through `Writer`, which takes glyph coverage from DirectWrite: GDI+ rounds stems to whole pixels and makes capitals look bold.
 
 GDI leaves alpha undefined, so native edits and lists are layered children on an opaque field. Windows neither paints those when the parent appears nor reaches them through `RDW_ALLCHILDREN`. Use `ui::repaint`.
 

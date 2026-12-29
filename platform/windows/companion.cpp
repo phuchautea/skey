@@ -38,13 +38,13 @@ enum Control {
     ChordButton, RestoreButton, Traditional, Modern,
     SpellingSwitch, InitialsSwitch, FreeSwitch, MacroSwitch, SuggestSwitch, ResumeSwitch,
     RememberSwitch, GamesSwitch, StartupSwitch, AdminSwitch,
-    Sample, Clear, UpdateSwitch, CheckButton, ReleaseButton,
+    Sample, Clear, AuthorButton, UpdateSwitch, CheckButton, ReleaseButton,
     UpdateButton, Minimize, ClosePanel, Count
 };
 enum Command {
     OpenPage=100, System=OpenPage+AnyPage, Light, Dark,
     SetTelex, SetVni, SimpleOne, SimpleTwo, Spelling,
-    FreeTone, FJWZ, Suggest, Resume, CheckUpdate, OpenReleases,
+    FreeTone, FJWZ, Suggest, Resume, CheckUpdate, OpenReleases, OpenAuthor,
     ToggleHere, Quit, UseTSF, UseHook, AutoUpdate, InstallUpdate, StartWindows, RunAdmin,
     ToggleMacros, ToggleRemember, ToggleGames, ToggleTheme, Vietnamese, English, AppRule
 };
@@ -79,9 +79,10 @@ constexpr Placement layout[Count] = {
     {0,0,0,0,L"Chạy với quyền Admin",RunAdmin,MainPage},
     {254,78,452,34,L"Gõ thử",0,PreviewPage},
     {722,74,40,40,L"Xóa nội dung gõ thử",0,PreviewPage},
-    {244,204,522,44,L"Tự động kiểm tra cập nhật",AutoUpdate,AboutPage},
-    {638,256,120,36,L"Kiểm tra…",CheckUpdate,AboutPage},
-    {638,304,120,36,L"Mở GitHub",OpenReleases,AboutPage},
+    {638,158,120,36,L"vhlam.com",OpenAuthor,AboutPage},
+    {244,252,522,44,L"Tự động kiểm tra cập nhật",AutoUpdate,AboutPage},
+    {638,304,120,36,L"Kiểm tra…",CheckUpdate,AboutPage},
+    {638,352,120,36,L"Mở GitHub",OpenReleases,AboutPage},
     {588,10,104,40,L"Cập nhật",InstallUpdate},
     {700,10,40,40,L"Thu nhỏ"}, {744,10,40,40,L"Đóng"}
 };
@@ -89,7 +90,7 @@ constexpr bool switches(int id) {
     return id==UpdateSwitch || (id>=SpellingSwitch && id<=AdminSwitch);
 }
 constexpr bool pushes(int id) {
-    return id==CheckButton || id==ReleaseButton;
+    return id==AuthorButton || id==CheckButton || id==ReleaseButton;
 }
 // The first control of a shared track and the number of its segments.
 struct Track { int first,count; };
@@ -585,8 +586,8 @@ struct App {
             startUpdate(id==CheckUpdate && available.version.empty()?UpdateAction::Manual:UpdateAction::Install);
             return;
         }
-        if (id==OpenReleases) {
-            if (!testing) ShellExecuteW(win,L"open",releases_url,nullptr,nullptr,SW_SHOWNORMAL);
+        if (id==OpenReleases || id==OpenAuthor) {
+            if (!testing) ShellExecuteW(win,L"open",id==OpenAuthor?L"https://vhlam.com":releases_url,nullptr,nullptr,SW_SHOWNORMAL);
             return;
         }
         if (id==ToggleHere) {
@@ -1000,14 +1001,17 @@ void App::scene(Paint &c) const {
         for (int i=1;i<rows;++i) for (int col:{0,1})
             c.divider(inset+16+col*column,switchTop+i*rowHeight,column-32,p.line);
     } else if (page==AboutPage) {
-        c.box(inset,64,cardWidth,88,16,p.card);
+        c.box(inset,64,cardWidth,136,16,p.card);
+        c.divider(inset+16,152,cardWidth-32,p.line);
         c.logo(inset+16,80,56);
         c.text((std::wstring(L"SKey ")+version).c_str(),inset+90,81,300,30,20,p.ink,true);
         c.text(L"Bộ gõ tiếng Việt cho Windows và macOS · Telex và VNI",inset+91,109,420,24,14,p.muted);
-        group(L"Phiên bản",202,3,48);
+        label(L"Tác giả",152);
+        c.text(L"Vu Hoang Lam",inset+91,152,300,48,14,p.ink);
+        group(L"Phiên bản",250,3,48);
         label(available.version.empty()?L"Kiểm tra bản mới":
-              (L"Đã có "+available.label()).c_str(),250);
-        label(L"Trang phát hành",298);
+              (L"Đã có "+available.label()).c_str(),298);
+        label(L"Trang phát hành",346);
     } else if (page==PreviewPage) {
         c.box(inset,64,cardWidth,60,16,p.field);
         if (GetFocus()==child[Sample]) c.focus(inset,64,cardWidth,60,16,p.muted);
