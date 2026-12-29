@@ -301,7 +301,10 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
         checkTrust()
     }
 
-    @objc private func pollTrust(_ timer: Timer) { checkTrust() }
+    @objc private func pollTrust(_ timer: Timer) {
+        // While waiting, don't republish unchanged state and redraw the UI every tick.
+        if AXIsProcessTrusted() { checkTrust() }
+    }
 
     func checkTrust() {
         trusted = AXIsProcessTrusted()
