@@ -96,7 +96,7 @@ struct Dialog {
         int id,x,y,w,h;
         const wchar_t *label;
         DWORD style=BS_OWNERDRAW;
-        bool input() const { return id==I_NAME || id==I_VALUE || id==I_TOGGLE || id==I_RESTORE; }
+        bool input() const { return id==I_NAME || id==I_VALUE; }
         bool native() const { return input() || id==I_LIST; }
     };
     std::vector<Field> fields{};
@@ -219,7 +219,7 @@ struct Dialog {
     }
     static LRESULT CALLBACK subclass(HWND child,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data) {
         auto &d=*reinterpret_cast<Dialog *>(data);
-        const bool native=id==I_LIST || id==I_VALUE || id==I_NAME || id==I_TOGGLE || id==I_RESTORE;
+        const bool native=id==I_LIST || id==I_VALUE || id==I_NAME;
         if (msg==WM_NCDESTROY) RemoveWindowSubclass(child,subclass,id);
         if (msg==WM_SETFOCUS || msg==WM_KILLFOCUS) InvalidateRect(GetParent(child),nullptr,FALSE);
         if (d.control(child,msg,wp)) return 0;
@@ -361,8 +361,8 @@ inline bool ask(HWND parent,const std::wstring &text,const wchar_t *action,bool 
     return Notice(text,careful?Notice::Careful:Notice::Question,action).run(parent)==IDOK;
 }
 
-// A page of the settings window that edits a table or records shortcuts.
-enum class Panel { Apps, Macros, Shortcuts };
+// A page of the settings window that edits a table.
+enum class Panel { Apps, Macros };
 struct SettingsPanel : Dialog {
     static constexpr int width=578,tall=494;
     static constexpr int listRows=9;
@@ -370,8 +370,6 @@ struct SettingsPanel : Dialog {
     Preferences prefs; // the app's own copy may lack the macro table
     std::wstring current;
     std::function<void(ui::Paint &)> behind;
-    WORD toggle,restoreKey;
-    bool clash=false;
     std::wstring selected;
     struct Row { std::wstring name,detail; };
     std::vector<Row> rows;
@@ -380,10 +378,8 @@ struct SettingsPanel : Dialog {
     Rule choice=Automatic;
     SettingsPanel(Panel kind,std::wstring app,bool darkMode,std::function<void(ui::Paint &)> scene)
         : Dialog(darkMode), panel(kind), prefs(Preferences::read(kind==Panel::Macros)),
-          current(std::move(app)), behind(std::move(scene)),
-          toggle(prefs.toggleKey), restoreKey(prefs.escape?prefs.restoreKey:WORD(0)) {}
+          current(std::move(app)), behind(std::move(scene)) {}
     static bool pill(int id) { return id==I_ENABLE || id==I_OFF; }
-    bool keys() const { return panel==Panel::Shortcuts; }
     bool macroPage() const { return panel==Panel::Macros; }
     int span() const override { return width; }
     int height() const override { return tall; }
@@ -398,14 +394,6 @@ struct SettingsPanel : Dialog {
         ui::repaint(wnd);
     }
     void layout() override {
-        if (keys()) {
-            fields={
-                {I_TOGGLE,268,12,274,36,L"Chuyển Việt / Anh",ES_READONLY|ES_AUTOHSCROLL},
-                {I_RESTORE,268,64,274,36,L"Khôi phục từ đang gõ",ES_READONLY|ES_AUTOHSCROLL},
-                {I_DEFAULTS,20,124,170,36,L"Dùng phím mặc định"}
-            };
-            return;
-        }
         fields={
             {I_ENABLE,28,4,522,44,macroPage()?L"Bật gõ tắt":L"Nhớ Việt / Anh theo ứng dụng"},
             {I_OFF,28,48,522,44,macroPage()?L"Cả khi tắt tiếng Việt":L"Tạm ngừng gõ và gõ tắt trong game"},
@@ -428,28 +416,19 @@ struct SettingsPanel : Dialog {
         }
     }
     std::wstring note() const {
-        if (keys()) return clash?L"Chọn hai phím khác nhau.":
-                                 L"Chọn một ô và nhấn tổ hợp phím. Nhấn Backspace để xóa.";
         if (macroPage() && !prefs.macrosOK) return L"Không đọc được bảng gõ tắt. Không thể lưu thay đổi.";
         return macroPage()?L"Nhấn phím cách để bung từ viết tắt.":L"Quy tắc ở đây được ưu tiên hơn.";
     }
     void paint(HWND w,ui::Paint &c) const override {
         behind(c);
-        const ui::Ink tone=clash || (macroPage() && !prefs.macrosOK)?p.amber:p.muted;
-        if (keys()) {
-            c.box(20,4,538,104,14,p.card);
-            c.divider(36,56,506,p.line);
-            for (auto &f:fields) if (f.input()) c.text(f.label,36,f.y,220,36,14,p.ink);
-            c.text(note().c_str(),204,124,354,36,13,tone);
-        } else {
-            c.box(20,4,538,88,14,p.card);
-            c.divider(36,48,506,p.line);
-            c.box(20,108,260,34*listRows+12,14,p.field);
-            if (GetFocus()==GetDlgItem(w,I_LIST)) c.focus(20,108,260,34*listRows+12,14,p.muted);
-            for (auto &f:fields) if (f.input()) c.text(f.label,296,f.y-28,240,26,13,p.muted);
-            if (!macroPage()) c.text(L"Quy tắc",296,174,240,26,13,p.muted);
-            c.text(note().c_str(),296,408,262,40,13,tone,false,ui::StringAlignmentNear,true);
-        }
+        const ui::Ink tone=macroPage() && !prefs.macrosOK?p.amber:p.muted;
+        c.box(20,4,538,88,14,p.card);
+        c.divider(36,48,506,p.line);
+        c.box(20,108,260,34*listRows+12,14,p.field);
+        if (GetFocus()==GetDlgItem(w,I_LIST)) c.focus(20,108,260,34*listRows+12,14,p.muted);
+        for (auto &f:fields) if (f.input()) c.text(f.label,296,f.y-28,240,26,13,p.muted);
+        if (!macroPage()) c.text(L"Quy tắc",296,174,240,26,13,p.muted);
+        c.text(note().c_str(),296,408,262,40,13,tone,false,ui::StringAlignmentNear,true);
         wells(w,c);
     }
     bool face(const Field &f,const DRAWITEMSTRUCT &item,ui::Paint &c) const override {
@@ -524,20 +503,6 @@ struct SettingsPanel : Dialog {
         choice=rule;
         for (int i=0;i<4;++i) InvalidateRect(GetDlgItem(w,I_RULE+i),nullptr,FALSE);
     }
-    static LRESULT CALLBACK capture(HWND w,UINT msg,WPARAM vk,LPARAM l,UINT_PTR id,DWORD_PTR data) {
-        if (msg==WM_GETDLGCODE && vk!=VK_TAB && vk!=VK_RETURN) return DLGC_WANTALLKEYS;
-        if ((msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN) && vk!=VK_TAB && vk!=VK_RETURN) {
-            auto chord=vk==VK_BACK||vk==VK_DELETE?static_cast<WORD>(0):chordFor(vk);
-            if (vk==VK_F4 && pressed(VK_MENU)) return DefSubclassProc(w,msg,vk,l);
-            if (validChord(chord) && (chord || vk==VK_BACK || vk==VK_DELETE)) {
-                *reinterpret_cast<WORD *>(data)=chord;
-                SetWindowTextW(w,chordName(chord).c_str());
-            } else if (!modifier(vk)) MessageBeep(MB_ICONWARNING);
-            return 0;
-        }
-        if (msg==WM_NCDESTROY) RemoveWindowSubclass(w,capture,id);
-        return DefSubclassProc(w,msg,vk,l);
-    }
     void load(HWND w) {
         rows.clear();
         SendDlgItemMessageW(w,I_LIST,LB_RESETCONTENT,0,0);
@@ -577,14 +542,6 @@ struct SettingsPanel : Dialog {
     }
     static inline constexpr const wchar_t *rules[]={L"Theo mặc định",L"Luôn Việt",L"Luôn Anh",L"Loại trừ"};
     bool init(HWND w) override {
-        if (keys()) {
-            for (int id : {I_TOGGLE,I_RESTORE}) {
-                auto *key=id==I_TOGGLE?&toggle:&restoreKey;
-                SetWindowSubclass(GetDlgItem(w,id),capture,id,reinterpret_cast<DWORD_PTR>(key));
-                SetDlgItemTextW(w,id,chordName(*key).c_str());
-            }
-            return false;
-        }
         if (macroPage()) {
             if (!prefs.macrosOK)
                 for (int id : {I_IMPORT,I_SAVE,I_DELETE}) EnableWindow(GetDlgItem(w,id),FALSE);
@@ -596,19 +553,6 @@ struct SettingsPanel : Dialog {
         load(w);
         return false;
     }
-    // Both shortcuts apply as soon as they are recorded and differ.
-    void record(HWND w) {
-        clash=toggle && toggle==restoreKey;
-        auto next=Preferences::read();
-        const bool same=next.toggleKey==toggle && (next.escape?next.restoreKey:WORD(0))==restoreKey;
-        if (!clash && !same) {
-            next.toggleKey=toggle; next.restoreKey=restoreKey;
-            next.escape=restoreKey!=0;
-            if (!next.saveShortcuts() || !next.save()) warn(w,L"Không lưu được phím tắt.");
-        }
-        InvalidateRect(w,nullptr,FALSE);
-    }
-
     void select(HWND w,const std::wstring &name) {
         selected=name;
         SetDlgItemTextW(w,I_NAME,name.c_str());
@@ -697,7 +641,6 @@ struct SettingsPanel : Dialog {
         load(w);
     }
     bool handle(HWND w,int id,int event) override {
-        if (keys() && event==EN_CHANGE) { record(w); return true; }
         if (id==I_LIST && event==LBN_SELCHANGE) {
             auto index=static_cast<size_t>(SendDlgItemMessageW(w,I_LIST,LB_GETCURSEL,0,0));
             if (index<rows.size()) select(w,rows[index].name);
@@ -709,10 +652,6 @@ struct SettingsPanel : Dialog {
             return true;
         }
         switch (id) {
-        case I_DEFAULTS:
-            toggle=Preferences::defaultToggle; restoreKey=VK_ESCAPE;
-            SetDlgItemTextW(w,I_TOGGLE,chordName(toggle).c_str());
-            SetDlgItemTextW(w,I_RESTORE,chordName(restoreKey).c_str()); break;
         case I_ENABLE: case I_OFF: {
             prefs=Preferences::read(macroPage());
             bool &setting=macroPage()?(id==I_ENABLE?prefs.macros:prefs.macrosOff):

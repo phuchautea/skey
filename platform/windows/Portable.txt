@@ -3,7 +3,7 @@ Bản thử nghiệm chưa ký số
 
 Mở SKey.exe. Mở trang Gõ thử, chọn bàn phím tiếng Anh của Windows
 để thử gõ. Mở bảng điều khiển không tự cài bộ gõ cho ứng dụng khác.
-Trang Kiểu gõ có hai cách gõ cho ứng dụng khác:
+Trang đầu có hai cách gõ cho ứng dụng khác:
 • IME: cài mô-đun TSF rồi chọn SKey bằng Win + Space.
 • Hook (mặc định): giữ SKey.exe chạy và chọn bàn phím tiếng Anh
   của Windows. Không cần cài TSF. Hook nhận cả phím gõ trong ô mật khẩu nhưng không
@@ -16,10 +16,10 @@ VNI      tie61ng Vie65t   →   tiếng Việt
 Kiểu gõ còn có Simple Telex 1 và 2. Cả hai giữ w ở đầu từ.
 Dạng 1 giữ tw, dạng 2 cho tư. Chọn Hòa hoặc Hoà để đổi cách đặt dấu.
 Trong SKey, Ctrl + Shift + Space chuyển Việt/Anh và Esc khôi phục
-phím gốc. Mở trang Phím tắt để gán lại. Backspace xóa tổ hợp đang chọn.
+phím gốc. Bấm vào phím ở trang đầu rồi nhấn phím mới để đổi, Backspace để bỏ.
 
-Trang Ứng dụng nhớ lần chuyển Việt/Anh của mỗi ứng dụng.
-Bảng ở đó ép Luôn Việt, Luôn Anh hoặc Loại trừ. Loại trừ vô hiệu
+Nhớ V/E theo ứng dụng giữ lần chuyển Việt/Anh của mỗi ứng dụng.
+Bảng ở trang Ứng dụng ép Luôn Việt, Luôn Anh hoặc Loại trừ. Loại trừ vô hiệu
 cả gõ tắt. Chế độ game chỉ nhận diện một số tên và thư mục game.
 Quy tắc thủ công được ưu tiên hơn nhận diện tự động.
 
@@ -29,11 +29,11 @@ Tệp văn bản dùng UTF-8 hoặc UTF-16 có BOM. Ví dụ một dòng trong t
     vn:Việt Nam
 Tùy chọn Cả khi tắt tiếng Việt hoạt động nếu SKey vẫn được chọn.
 
-Trang Kiểu gõ cũng chỉnh chính tả, dấu, hỗ trợ ô gợi ý và sửa lại từ
-vừa chốt. Ctrl+1 đến Ctrl+7 mở từng trang, Esc về trang Kiểu gõ.
+Trang đầu có mọi tùy chọn gõ. Để chuột lên một tùy chọn để xem giải thích.
+Ctrl+1 đến Ctrl+5 mở từng trang, Esc về trang đầu.
 Đóng cửa sổ để thu xuống khay. Nhấn biểu tượng V/E để chuyển chế độ,
 nhấn phải để mở cài đặt, chỉnh ứng dụng vừa dùng hoặc thoát bảng điều khiển.
 
-SKey kiểm tra GitHub hằng ngày. Tắt ở trang Cập nhật & Giới thiệu.
+SKey kiểm tra GitHub hằng ngày. Tắt ở trang Giới thiệu.
 Chọn bản mới trong cửa sổ hoặc bảng ở khay để tải và xác thực bộ cài
 (cần quyền quản trị).

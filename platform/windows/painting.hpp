@@ -39,14 +39,14 @@ struct Palette {
     Ink field;                 // opaque, because native edits cannot blend
     REAL corner=0;             // radius DWM cuts from the window
 };
-constexpr Palette night{0xee202124,0xe42d2f33,0xff202124,0xff2d2f33,0x99ffffff,0xf5ffffff,0x9effffff,0x17ffffff,
+constexpr Palette night{0xee202124,0xe42d2f33,0xff202124,0xff2d2f33,0x1effffff,0xf5ffffff,0x9effffff,0x17ffffff,
                         0x12ffffff,0x1affffff,0x4d000000,
-                        0x2effffff,0x4dffffff,0x40000000,
+                        0x2effffff,0x14ffffff,0x40000000,
                         0xfff4f4f5,0xff17181b,0x33ffffff,0xe0ffffff,
                         0xffffb545,0xffff8a7d,0xff141518};
-constexpr Palette day{0xeef0f1f4,0xe4e3e5ea,0xfff0f1f4,0xffe3e5ea,0xf2ffffff,0xf0141518,0xa8141518,0x16000000,
+constexpr Palette day{0xeef0f1f4,0xe4e3e5ea,0xfff0f1f4,0xffe3e5ea,0x1e000000,0xf0141518,0xa8141518,0x16000000,
                       0x8cffffff,0x0f000000,0x14000000,
-                      0xf5ffffff,0xffffffff,0x26000000,
+                      0xf5ffffff,0x14000000,0x1a000000,
                       0xff1d1e22,0xffffffff,0x2b000000,0xffffffff,
                       0xffa85400,0xffb42318,0xffe7e9ee};
 
@@ -147,7 +147,7 @@ inline void rounded(GraphicsPath &path,REAL x,REAL y,REAL w,REAL h,REAL r) {
 enum Glyph : wchar_t {
     Keys=0xe765, Flash=0xe945, Apps=0xe8a9, Write=0xe70f, Chord=0xeda7, Info=0xe946, Close=0xe8bb,
     Minus=0xe921, Next=0xe76c,
-    Sun=0xe706, Moon=0xe708, Gear=0xe713, Shield=0xea18, Power=0xe7e8, Play=0xe768, Sync=0xe72c, Alert=0xe7ba
+    Screen=0xe7f4, Sun=0xe706, Moon=0xe708, Gear=0xe713, Shield=0xea18, Power=0xe7e8, Play=0xe768, Sync=0xe72c, Alert=0xe7ba
 };
 constexpr DWORD slideDuration=140;
 
@@ -329,7 +329,7 @@ struct Paint {
         g.FillPath(&shade,&cast);
         g.Restore(saved);
         g.FillPath(&face,&path);
-        outline(x,y,w,h,REAL(r),fill==p.solid?0x40ffffff:p.lit);
+        outline(x,y,w,h,REAL(r),fill==p.solid?0x14ffffff:p.lit);
     }
     void push(int w,int h,const wchar_t *label,const Palette &p,bool hot,bool enabled=true,
               bool primary=false,bool danger=false) {
@@ -418,7 +418,7 @@ struct Paint {
         pen.SetColor(Color(0xffffffff));
         g.DrawBeziers(&pen,mark,static_cast<INT>(std::size(mark)));
         g.Restore(saved);
-        outline(x,y,size,size,size*3.62f/grid,0x4dffffff);
+        outline(x,y,size,size,size*3.62f/grid,0x26ffffff);
     }
 private:
     void write(const wchar_t *s,Writer::Face face,int x,int y,int w,int h,int size,Ink ink,StringAlignment align,bool wrap) {
