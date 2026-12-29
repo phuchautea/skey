@@ -744,6 +744,68 @@ struct Smoke {
         precondition(prefs.custom.macros.isEmpty && prefs.custom.modes.isEmpty && prefs.custom.remembered.isEmpty)
     }
 
+    // Give AppKit real mouse and window events before asking whether the next
+    // key equivalent is still intercepted. Never send Quit to the application.
+    @MainActor private static func testRecorderCancellation() {
+        var failures = [String]()
+        for action in ["inside", "switch", "segment", "background", "resign", "close", "w", "q"] {
+            var prefs = KeyboardPreferences()
+            let binding = Binding(get: { prefs }, set: { prefs = $0 })
+            let panel = NSHostingView(rootView: TypingPanel(options: binding))
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 598, height: 454),
+                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = panel
+            panel.layoutSubtreeIfNeeded()
+            window.becomeKey()
+            let button = controls(NSButton.self, in: panel).first { $0.title == "⌃⇧ Space" }!
+            precondition(button.sendAction(button.action, to: button.target))
+            precondition(window.firstResponder === button && button.title == "Nhấn tổ hợp…")
+            func click(_ view: NSView, at point: NSPoint) {
+                let location = view.convert(point, to: nil)
+                let hit = panel.hitTest(panel.superview!.convert(location, from: nil))!
+                precondition(hit === view || hit.isDescendant(of: view))
+                func mouse(_ type: NSEvent.EventType) -> NSEvent {
+                    NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                                       timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: window.windowNumber, context: nil,
+                                       eventNumber: 1, clickCount: 1, pressure: 1)!
+                }
+                NSApp.postEvent(mouse(.leftMouseUp), atStart: true)
+                NSApp.sendEvent(mouse(.leftMouseDown))
+                _ = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true)
+            }
+            switch action {
+            case "inside": click(button, at: NSPoint(x: button.bounds.midX, y: button.bounds.midY))
+            case "switch":
+                let toggle = controls(NSSwitch.self, in: panel).first {
+                    $0.convert($0.bounds, to: panel).midX < panel.bounds.midX
+                }!
+                click(toggle, at: NSPoint(x: toggle.bounds.midX, y: toggle.bounds.midY))
+            case "segment":
+                let language = controls(NSSegmentedControl.self, in: panel).first { $0.label(forSegment: 0) == "Tiếng Việt" }!
+                click(language, at: NSPoint(x: language.bounds.width * 0.75, y: language.bounds.midY))
+            case "background": click(panel, at: NSPoint(x: 2, y: 78))
+            case "resign": window.resignKey()
+            case "close": window.close()
+            default: break
+            }
+            let key = action == "w" || action == "q" ? action : "k"
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                         windowNumber: window.windowNumber, context: nil, characters: key,
+                                         charactersIgnoringModifiers: key, isARepeat: false,
+                                         keyCode: key == "w" ? 13 : key == "q" ? 12 : 40)!
+            let consumed = window.performKeyEquivalent(with: event)
+            if action == "inside" {
+                precondition(consumed && prefs.custom.toggle.title == "⌘ K")
+            } else if consumed || button.title != "⌃⇧ Space" || prefs.custom.toggle != .toggle {
+                failures.append(action)
+            }
+            if action != "close" { window.close() }
+        }
+        precondition(failures.isEmpty, "Recorder swallowed \(failures)")
+    }
+
     @MainActor private static func testSample() {
         var preferences = KeyboardPreferences()
         var view: PreviewPanel {
@@ -800,6 +862,7 @@ struct Smoke {
     @MainActor static func main() throws {
         #if os(macOS)
         try testDashboard()
+        testRecorderCancellation()
         testSample()
         #endif
         try testPreferences()

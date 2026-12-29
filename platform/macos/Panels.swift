@@ -456,7 +456,7 @@ struct MacroPanel: View {
     }
 }
 
-// Only the focused recorder button handles shortcut capture. No monitors.
+// Mouse and window observation lasts only for the active capture.
 private final class CaptureButton: NSButton {
     var accept: (KeyChord) -> Bool = { _ in false }
     var allowEscape = false
@@ -464,38 +464,79 @@ private final class CaptureButton: NSButton {
     override func accessibilityLabel() -> String? { label + ": " + title }
     var current = "" { didSet { if !recording { title = current } } }
     private var gesture = ModifierGesture()
-    private var recording = false
+    private static let cancelOn = [NSWindow.didResignKeyNotification, NSWindow.willCloseNotification]
+    private var mouseMonitor: Any?
+    private var recording: Bool { mouseMonitor != nil }
     override var acceptsFirstResponder: Bool { true }
 
     @objc func beginCapture() {
-        guard window?.makeFirstResponder(self) == true else { return }
+        guard let window, window.makeFirstResponder(self) else { return }
         gesture = ModifierGesture()
-        recording = true
         title = "Nhấn tổ hợp…"
+        guard !recording else { return }
+        for name in Self.cancelOn {
+            NotificationCenter.default.addObserver(self, selector: #selector(endCapture), name: name, object: window)
+        }
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) {
+            [weak self] event in
+            guard let self else { return event }
+            let inside = event.window === self.window
+                && self.bounds.contains(self.convert(event.locationInWindow, from: nil))
+            if !inside { self.endCapture() }
+            return event
+        }
+    }
+
+    @objc private func endCapture(_ note: Notification? = nil) {
+        guard let mouseMonitor else { return }
+        NSEvent.removeMonitor(mouseMonitor)
+        self.mouseMonitor = nil
+        for name in Self.cancelOn {
+            NotificationCenter.default.removeObserver(self, name: name, object: window)
+        }
+        title = current
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window { endCapture() }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     override func resignFirstResponder() -> Bool {
-        recording = false
-        title = current
+        endCapture()
         return super.resignFirstResponder()
     }
 
+    private func shouldRecord(_ event: NSEvent) -> Bool {
+        guard recording else { return false }
+        if KeyChord.flags(event) == KeyChord.command,
+           let key = event.charactersIgnoringModifiers?.lowercased(), key == "w" || key == "q" {
+            endCapture()
+            return false
+        }
+        return true
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if recording { keyDown(with: event); return true }
-        return super.performKeyEquivalent(with: event)
+        guard shouldRecord(event) else { return super.performKeyEquivalent(with: event) }
+        capture(event)
+        return true
     }
 
     override func flagsChanged(with event: NSEvent) {
         guard recording else { super.flagsChanged(with: event); return }
         guard let chord = gesture.change(KeyChord.flags(event)) else { return }
         guard accept(chord) else { title = "Phím đã dùng"; return }
-        recording = false
-        title = current
+        endCapture()
         window?.makeFirstResponder(nil)
     }
 
     override func keyDown(with event: NSEvent) {
-        guard recording else { super.keyDown(with: event); return }
+        guard shouldRecord(event) else { super.keyDown(with: event); return }
+        capture(event)
+    }
+
+    private func capture(_ event: NSEvent) {
         gesture.cancel()
         let flags = KeyChord.flags(event)
         let chord: KeyChord?
@@ -508,8 +549,7 @@ private final class CaptureButton: NSButton {
             guard chord != nil else { title = "Phím không hợp lệ"; return }
         }
         if let chord, !accept(chord) { title = "Phím đã dùng"; return }
-        recording = false
-        title = current
+        endCapture()
         window?.makeFirstResponder(nil)
     }
 }
