@@ -93,13 +93,46 @@ struct PopoverView: View {
                 Text("Kiểu gõ").font(.callout.weight(.semibold))
                 HStack(spacing: 0) {
                     segment("Telex", index: 0)
-                    segment("VNI", index: 3)
-                    segment("ST1", index: 1)
-                    segment("ST2", index: 2)
+                    segment("VNI", index: 1)
+                    segment("ST1", index: 2)
+                    segment("ST2", index: 3)
                 }
                 .padding(2)
                 .background(Color.primary.opacity(0.06), in: Capsule())
             }.padding(7)
+        }
+    }
+
+    private func tile(_ title: String, symbol: String, help: String, isOn: Binding<Bool>) -> some View {
+        let active = isOn.wrappedValue
+        return Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            VStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .medium))
+                Text(title).font(.caption.weight(.medium)).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity).frame(height: 56)
+            .foregroundColor(active ? .white : .primary)
+            .background(active ? Color.accentColor : Color.primary.opacity(0.06),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+        .accessibilityValue(active ? "Bật" : "Tắt")
+    }
+
+    private var quickSettings: some View {
+        HStack(spacing: 6) {
+            tile("Chính tả", symbol: "textformat.abc", help: "Tự khôi phục từ tiếng Anh",
+                 isOn: $agent.options.custom.spelling)
+            tile("Gõ tắt", symbol: "bolt.fill", help: "Gõ tắt (Macro)",
+                 isOn: $agent.options.custom.expand)
+            tile("Theo ứng dụng", symbol: "square.grid.2x2.fill", help: "Nhớ Việt / Anh theo ứng dụng",
+                 isOn: $agent.options.custom.remember)
+                .frame(width: 104)
         }
     }
 
@@ -147,6 +180,7 @@ struct PopoverView: View {
             }
             language
             methods
+            quickSettings
             footer
         }
         .padding(10).frame(width: 292).fixedSize(horizontal: false, vertical: true)

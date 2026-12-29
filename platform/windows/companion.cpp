@@ -26,12 +26,12 @@ enum Control {
 };
 enum Command {
     TryTyping=100, ShowKeys, System, Light, Dark,
-    SetTelex, SetVni, SimpleOne, SimpleTwo, ShowApps, ShowMacros, Spelling, Restore,
+    SetTelex, SetVni, SimpleOne, SimpleTwo, ShowApps, ShowMacros, Spelling,
     FreeTone, FJWZ, Suggest, Resume, GameMode, WindowsSettings, CheckUpdate, OpenPanel,
     ToggleHere, Quit, UseTSF, UseHook, AutoUpdate, InstallUpdate, StartWindows, RunAdmin,
     ToggleMacros, ToggleTheme, Vietnamese, English, AppRule
 };
-constexpr const wchar_t *methods[]={L"Telex",L"VNI",L"Telex đơn giản 1",L"Telex đơn giản 2"};
+constexpr const wchar_t *methods[]={L"Telex",L"VNI",L"Simple Telex 1",L"Simple Telex 2"};
 constexpr const wchar_t *appModes[]={L"Theo mặc định",L"Luôn Việt",L"Luôn Anh",L"Loại trừ"};
 struct Placement {
     int x,y,w,h;
@@ -44,7 +44,7 @@ constexpr Placement layout[Count] = {
     {224,244,96,40,L"Hòa"}, {320,244,96,40,L"Hoà"},
     {224,300,96,40,L"Hook",UseHook}, {320,300,96,40,L"IME",UseTSF},
     {184,396,232,40,L"Phím chuyển Việt / Anh"},
-    {364,452,60,40,L"Nhớ theo ứng dụng"},
+    {364,452,60,40,L"Nhớ Việt / Anh theo ứng dụng"},
     {16,516,98,68,L"Gõ tắt",ShowMacros}, {122,516,98,68,L"Ứng dụng",ShowApps},
     {228,516,98,68,L"Gõ thử",TryTyping}, {334,516,98,68,L"Bảng phím",ShowKeys},
     {12,10,40,40,L"Quay lại"}, {34,78,330,34,L"Gõ thử"},
@@ -313,7 +313,8 @@ struct App {
     }
     void labels() const {
         SetWindowTextW(child[Enabled],prefs.enabled?L"Tiếng Việt đang bật":L"Tiếng Việt đang tắt");
-        SetWindowTextW(child[Remember],prefs.remember?L"Nhớ theo ứng dụng đang bật":L"Nhớ theo ứng dụng đang tắt");
+        SetWindowTextW(child[Remember],(std::wstring(layout[Remember].name)+
+                       (prefs.remember?L" đang bật":L" đang tắt")).c_str());
         SetWindowTextW(child[Method],(std::wstring(L"Kiểu gõ · ")+methods[prefs.method]).c_str());
         SetWindowTextW(child[Keyboard],(std::wstring(L"Phím chuyển Việt / Anh · ")+chordName(prefs.toggleKey)).c_str());
         for (int id : {Traditional,Modern,TsfMode,HookMode}) {
@@ -351,7 +352,7 @@ struct App {
             submenu(menu,backend,L"Chế độ nhập");
         }
         AppendMenuW(menu,MF_STRING,ShowApps,L"Ứng dụng…");
-        AppendMenuW(menu,MF_STRING,ShowMacros,L"Gõ tắt…");
+        AppendMenuW(menu,MF_STRING,ShowMacros,L"Gõ tắt (Macro)…");
         AppendMenuW(menu,MF_STRING,Keyboard,L"Phím tắt…");
         AppendMenuW(menu,MF_STRING|(!testing && Startup{}.enabled()?MF_CHECKED:0),
                     StartWindows,L"Khởi động cùng Windows");
@@ -360,11 +361,9 @@ struct App {
             auto check=[&](int command,bool on,const wchar_t *text) {
                 AppendMenuW(advanced,MF_STRING|(on?MF_CHECKED:0),command,text);
             };
-            check(Spelling,prefs.spelling,L"Kiểm tra âm tiết");
-            check(Restore,prefs.restore && prefs.spelling,L"Khôi phục từ sai");
-            if (!prefs.spelling) EnableMenuItem(advanced,Restore,MF_BYCOMMAND|MF_GRAYED);
+            check(Spelling,prefs.spelling,L"Tự khôi phục từ tiếng Anh");
             check(FreeTone,prefs.freeTone,L"Đặt dấu tự do");
-            check(FJWZ,prefs.fjwz,L"Dùng F, J, W, Z làm phụ âm");
+            check(FJWZ,prefs.fjwz,L"Cho phép F, J, W, Z làm phụ âm đầu");
             AppendMenuW(advanced,MF_SEPARATOR,0,nullptr);
             check(Suggest,prefs.autocomplete,L"Hỗ trợ ô có gợi ý");
             check(Resume,prefs.resume,L"Sửa dấu từ vừa chốt");
@@ -504,7 +503,6 @@ struct App {
             case Remember: prefs.remember=!prefs.remember; break;
             case Spelling: prefs.spelling=!prefs.spelling; break;
             case ToggleMacros: prefs.macros=!prefs.macros; break;
-            case Restore: prefs.restore=!prefs.restore; break;
             case FreeTone: prefs.freeTone=!prefs.freeTone; break;
             case FJWZ: prefs.fjwz=!prefs.fjwz; break;
             case Suggest: prefs.autocomplete=!prefs.autocomplete; break;
@@ -885,7 +883,7 @@ void App::scene(Paint &c) const {
         c.box(16,388,cardWidth,112,16,p.card);
         c.text(L"Phím chuyển",32,388,148,56,15,p.ink);
         c.divider(32,444,384,p.line);
-        c.text(L"Nhớ theo ứng dụng",32,444,300,56,15,p.ink);
+        c.text(layout[Remember].name,32,444,300,56,15,p.ink);
     } else if (page==Preview) {
         c.box(16,64,cardWidth,60,16,p.field);
         if (GetFocus()==child[Sample]) c.focus(16,64,cardWidth,60,16,p.muted);
@@ -1510,6 +1508,16 @@ bool App::checkFlyout() {
         if (prefs.backend!=InputBackend::TSF) return false;
         activateItem(hook);
         if (prefs.backend!=InputBackend::Hook) return false;
+        activateItem(hit(56,190));
+        if (prefs.flags()!=(SK_NO_SPELL|SK_NO_RESTORE) || prefs.macros || prefs.remember) return false;
+        activateItem(hit(145,190));
+        if (!prefs.macros || prefs.remember) return false;
+        activateItem(hit(244,190));
+        if (!prefs.remember || !prefs.macros || prefs.spelling) return false;
+        click(Spelling);
+        click(ToggleMacros);
+        click(Remember);
+        if (prefs.flags()!=0 || prefs.macros || prefs.remember) return false;
         fly.admin=true;
         tray.effective.forced=true;
         if (hit(150,466)!=-1 || hit(118,72)!=-1) return false;
@@ -1571,6 +1579,7 @@ bool App::check() {
     if (!popup) return false;
     const auto missing=static_cast<UINT>(-1);
     bool hasActions=GetMenuState(popup,TryTyping,MF_BYCOMMAND)!=missing &&
+                    GetMenuState(popup,Spelling,MF_BYCOMMAND)==MF_CHECKED &&
                     GetMenuState(popup,ShowKeys,MF_BYCOMMAND)!=missing &&
                     GetMenuState(popup,ShowMacros,MF_BYCOMMAND)!=missing &&
                     GetMenuState(popup,ShowApps,MF_BYCOMMAND)!=missing &&
@@ -1641,10 +1650,10 @@ bool App::check() {
     if (prefs.flags()!=SK_SIMPLE1 || Preferences::decode(prefs.encode()).method!=2) return false;
     click(SimpleTwo);
     if (prefs.flags()!=SK_SIMPLE2 || Preferences::decode(prefs.encode()).method!=3) return false;
-    click(Spelling); click(Restore); click(FreeTone); click(FJWZ);
+    click(Spelling); click(FreeTone); click(FJWZ);
     if (Preferences::decode(prefs.encode()).flags()!=
         (SK_SIMPLE2|SK_NO_SPELL|SK_NO_RESTORE|SK_STRICT|SK_FJWZ)) return false;
-    click(Spelling); click(Restore); click(FreeTone); click(FJWZ);
+    click(Spelling); click(FreeTone); click(FJWZ);
     click(TryTyping);
     press(Clear);
     sendKeys(Sample,L"w ");

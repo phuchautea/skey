@@ -40,6 +40,8 @@ for (const [telex, vni, expected] of [
   assert.equal(render(1, vni), expected);
 }
 assert.equal(render(1, 'a1\u001b'), 'a1');
+assert.equal(render(0, 'text texxt wwe dddo '), 'text text we do ');
+assert.equal(render(0, 'text texxt wwe dddo ', false, 4 | 8), 'tẽt text we do ');
 assert.equal(render(0, 'bafc! bafcs!'), 'bafc! bác!');
 assert.equal(render(1, 'ba2c! ba2c1!'), 'ba2c! bác!');
 const keys = 'aawweeeioousfrxjzddAIOUqugntmhpc0123456789aou\b\u001b .,\n';

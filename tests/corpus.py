@@ -49,7 +49,8 @@ def cases(mode):
     for triple in common:
         yield triple[mode], triple[-1]
     if mode == 0:
-        for word in ('add odd good red dead daddy decide divide default discord download '
+        for word in ('add odd good red dead decide divide default discord download '
+                     'text what window book '
                      'banana canada delete mono none done some code node home note make take '
                      'name game time line file case base page date rate late gate safe save '
                      'have give live love move come where').split():
@@ -57,14 +58,17 @@ def cases(mode):
         yield from [('dduowjc','được'), ('ddoongf','đồng'), ('ddongof','ddongof'),
                     ('dod','đo'), ('dad','đa'), ('dodd','dod'), ('dodongf\x1b','dodongf')]
         yield from [('w','ư'),('W','Ư'),('ww','w'),('WW','W'),('uww','uw'),
-                    ('message','message'), ('search street whisker','search street whisker'),
+                    ('texxt','text'), ('wwe','we'), ('dddo','do'), ('DDDo','Do'),
+                    ('message','mesage'), ('daddy','dady'), ('messsage','message'),
+                    ('message\x1b','message'), ('daddy\x1b','daddy'),
+                    ('search street whisker','search street whisker'),
                     ('swift software Telex','swift software Telex'),
                     ('moonlight engine compute','moonlight engine compute'),
                     ('swiftUI clang','swiftUI clang'), ('bafc','bafc'),
                     ('bafc!bafcs', 'bafc!bác'), ('dday','đay'),
                     ('google.com', 'google.com'), ('momo mono', 'momo mono'),
                     ('iaw','iaw'),('niaw','niaw'),('beaw','beaw'),
-                    ('iaw\b','ia'), ('iaw\bs','ía'), ('ddd','dd'),('aaa','aa'),
+                    ('iaw\b','ia'), ('iaw\bs','ía'), ('ddd','d'),('aaa','aa'),
                     ('ass','as'),('tieesng','tiếng'), ('dduwowngf','đường'),
                     ('giuwax','giữa'), ('vieetj\x1b','vieetj'), ('as\x1bs','ass')]
     else:

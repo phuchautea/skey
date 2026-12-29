@@ -98,7 +98,7 @@ struct Smoke {
         try Data(partial.utf8).write(to: file, options: .atomic)
         precondition((try? peer.save(next)) == nil) // stale snapshot
         var migrated = try store.load()
-        precondition(migrated.custom.macros == ["bt": "Biết"] && migrated.custom.spell)
+        precondition(migrated.custom.macros == ["bt": "Biết"] && migrated.custom.spelling)
         migrated.custom.toggle = .cleared
         migrated.custom.restore = KeyChord.capture(code: 111, modifiers: 0, characters: "")!
         try store.save(migrated)
@@ -111,7 +111,8 @@ struct Smoke {
         let unchanged = try Data(contentsOf: file)
         loaded = try peer.load()
         precondition(definitions == unchanged && loaded == migrated)
-        for bad in ["invalid", #"{"method":99}"#, #"{"custom":{"macros":null}}"#] {
+        for bad in ["invalid", #"{"method":99}"#, #"{"custom":{"macros":null}}"#,
+                    #"{"custom":{"spell":false,"restoreInvalid":null}}"#] {
             try Data(bad.utf8).write(to: file, options: .atomic)
             precondition((try? store.load()) == nil)
             precondition((try? store.save(next)) == nil)
@@ -128,6 +129,27 @@ struct Smoke {
         try store.save(loaded)
         let saved = try peer.load()
         precondition(saved == loaded && loaded.custom.toggle.title == "⌃⇧")
+
+        for check in [true, false] {
+            for restore in [true, false] {
+                let oldRules = #"{"custom":{"spell":\#(check),"restoreInvalid":\#(restore)}}"#
+                try Data(oldRules.utf8).write(to: file, options: .atomic)
+                var prefs = try store.load()
+                let on = check && restore
+                precondition(prefs.custom.spelling == on)
+                precondition(prefs.rules == (on ? 0 : UInt8(SK_NO_SPELL | SK_NO_RESTORE)))
+                for value in [!on, on] {
+                    prefs.custom.spelling = value
+                    try store.save(prefs)
+                    let data = try Data(contentsOf: file)
+                    let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+                    let fields = json["custom"] as! [String: Any]
+                    precondition(fields["spell"] as? Bool == value && fields["restoreInvalid"] as? Bool == value)
+                    let reloaded = try peer.load()
+                    precondition(reloaded == prefs)
+                }
+            }
+        }
     }
 
     private static func testModes() {
@@ -178,17 +200,21 @@ struct Smoke {
             target.type(input)
             return target.document
         }
-        p.custom.simple = 1
+        p.methodIndex = 1
+        precondition(p.method == UInt8(SK_VNI) && p.rules == 0 && result("a1 ") == "á ")
+        p.methodIndex = 2
+        precondition(p.method == UInt8(SK_TELEX) && p.rules == UInt8(SK_SIMPLE1))
         precondition(result("w tw uw ") == "w tw ư ")
-        p.custom.simple = 2
+        p.methodIndex = 3
+        precondition(p.rules == UInt8(SK_SIMPLE2))
         precondition(result("w tw uw ") == "w tư ư ")
-        p.custom.simple = 0
-        p.custom.restoreInvalid = false
-        precondition(result("bafc,") == "bàc,")
-        p.custom.restoreInvalid = true
-        p.custom.spell = false
-        precondition(result("bafc,") == "bàc,")
-        p.custom.spell = true
+        p.methodIndex = 0
+        precondition(result("bafc, text texxt wwe dddo ") == "bafc, text text we do ")
+        p.custom.spelling = false
+        precondition(p.rules == UInt8(SK_NO_SPELL | SK_NO_RESTORE))
+        precondition(result("bafc, text texxt wwe dddo ") == "bàc, tẽt text we do ")
+        p.custom.spelling = true
+        precondition(p.rules == 0)
         p.custom.freeTone = false
         precondition(result("bans ") == "bans ")
         p.custom.freeTone = true
