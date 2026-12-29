@@ -20,9 +20,9 @@ struct HookEngine {
     HookEngine() { trigger.reserve(SK_CAPACITY); }
     bool hasPending() const { return word.length || macro.prefix_length; }
     void reset();
-    void focus(Preferences next, bool changedFocus=true);
+    void focus(Preferences next, const std::wstring &exe, bool changedFocus=true);
     void mouse(WPARAM message);
-    bool dispatch(const KBDLLHOOKSTRUCT &event, const BYTE *keys, HKL layout,
+    bool dispatch(const KBDLLHOOKSTRUCT &event, const BYTE *keys, HKL layout, HWND ime,
                   decltype(&ToUnicodeEx) translate=ToUnicodeEx);
 private:
     sk_state word{};
@@ -30,6 +30,7 @@ private:
     std::wstring trigger;
     WORD armed=0;
     DWORD held=0;
+    bool inlineSuggestions=false;
     bool plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing=false);
 };
 

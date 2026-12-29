@@ -23,10 +23,10 @@ SetCompressor /SOLID lzma
 ShowInstDetails show
 !define MUI_ICON "..\platform\shared\SKey.ico"
 !define MUI_WELCOMEPAGE_TITLE "SKey ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Cài hoặc cập nhật bộ gõ tiếng Việt cho Windows x64. Hãy chuyển sang bàn phím khác, thoát SKey từ khay hệ thống và đóng ứng dụng đang dùng bộ gõ trước khi tiếp tục."
+!define MUI_WELCOMEPAGE_TEXT "Cài đặt hoặc cập nhật SKey ${VERSION} cho Windows x64. Bộ cài sẽ tự đóng bản cũ và mở lại SKey ngay khi xong, không cần khởi động lại máy."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TEXT "Sau khi đăng nhập lại, thêm SKey vào danh sách bàn phím tiếng Việt của Windows. Mở SKey trong menu Start để chỉnh cài đặt và dùng biểu tượng V/E."
+!define MUI_FINISHPAGE_TEXT "SKey sẽ tự mở sau khi cài đặt. Dùng biểu tượng V/E trong khay hệ thống để chỉnh cài đặt. Nếu dùng IME, hãy đăng nhập lại và thêm SKey vào danh sách bàn phím tiếng Việt của Windows."
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -49,7 +49,7 @@ Function .onInit
   SetShellVarContext all
 FunctionEnd
 
-Section
+Section "Install"
   ReadRegStr $0 HKLM "${CLASS}" ""
   ${If} $0 != ""
   ${AndIf} $0 != "$INSTDIR\skey_tsf.dll"
@@ -57,6 +57,11 @@ Section
     Abort
   ${EndIf}
   SetOutPath "$INSTDIR"
+  ; Close any running SKey companion so the old binary can be deleted immediately.
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM SKey.exe'
+  ; Clean up any old backup files from previous upgrades.
+  Delete "$INSTDIR\SKey.prev.*"
+  Delete "$INSTDIR\tsf.prev.*"
   ; Stage both files before touching an existing installation.
   File /oname=SKey.next "${BIN}\SKey.exe"
   File /oname=tsf.next "${BIN}\skey_tsf.dll"
@@ -88,13 +93,15 @@ Section
   installed:
   Delete /REBOOTOK "$INSTDIR\SKey.prev.$2"
   Delete /REBOOTOK "$INSTDIR\tsf.prev.$2"
+  ; Never force a Windows reboot dialog just to clean up an old backup file.
+  SetRebootFlag false
   ClearErrors
   CreateShortcut "$SMPROGRAMS\SKey.lnk" "$INSTDIR\SKey.exe"
   WriteRegStr HKLM "${ARP}" "DisplayName" "SKey"
   WriteRegStr HKLM "${ARP}" "DisplayIcon" "$INSTDIR\SKey.exe"
   WriteRegStr HKLM "${ARP}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  IfErrors metadataError done
+  IfErrors metadataError launch
   metadataError:
   MessageBox MB_ICONEXCLAMATION "Đã cài bộ gõ nhưng Windows không tạo được đầy đủ lối tắt hoặc thông tin gỡ cài đặt. Có thể chạy trực tiếp $INSTDIR\Uninstall.exe để gỡ."
   SetErrorLevel 2
@@ -115,6 +122,9 @@ Section
   Delete "$INSTDIR\tsf.next"
   MessageBox MB_ICONSTOP "Không thể cài bộ gõ. Hãy đóng các ứng dụng đang dùng SKey và thử lại sau khi đăng nhập lại."
   Abort
+  launch:
+  ; Ask the desktop shell to launch SKey outside the elevated installer.
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\SKey.exe"'
   done:
 SectionEnd
 

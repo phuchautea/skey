@@ -1,9 +1,28 @@
 #include "hook.hpp"
+#include <imm.h>
 
 namespace sk_win {
 namespace {
 // Unassigned VK used to mask a synthetic Alt key-up so it never activates app menu bars.
 inline constexpr WORD altMaskVk=0xE8;
+
+// ForegroundApp supplies a lowercase basename. Classify once per focus change.
+bool selectsCompletion(const std::wstring &exe) {
+    for (const auto *name:{L"chrome.exe",L"msedge.exe",L"brave.exe",L"firefox.exe",
+            L"opera.exe",L"vivaldi.exe",L"arc.exe",L"zen.exe",L"coccoc.exe",L"waterfox.exe",
+            L"floorp.exe",L"thorium.exe",L"browser.exe",L"excel.exe",L"winword.exe",
+            L"powerpnt.exe",L"outlook.exe",L"explorer.exe",L"searchhost.exe",L"searchapp.exe",
+            L"shellexperiencehost.exe",L"startmenuexperiencehost.exe"})
+        if (exe==name) return true;
+    return false;
+}
+
+bool imeOpen(HWND ime) {
+    constexpr WPARAM getOpenStatus=0x0005; // IMC_GETOPENSTATUS
+    DWORD_PTR open=0;
+    return ime && SendMessageTimeoutW(ime,WM_IME_CONTROL,getOpenStatus,0,
+                                      SMTO_ABORTIFHUNG,5,&open) && open;
+}
 
 unsigned heldCtrlAlt(const BYTE *keys, WORD out[4], bool &hasAlt) {
     unsigned n=0;
@@ -68,10 +87,11 @@ void HookEngine::reset() {
     armed=0;
     held=0;
 }
-void HookEngine::focus(Preferences next, bool changedFocus) {
+void HookEngine::focus(Preferences next, const std::wstring &exe, bool changedFocus) {
     // A settings notification following a shortcut can precede its key-up.
     const DWORD down=held;
     prefs=std::move(next);
+    inlineSuggestions=selectsCompletion(exe);
     reset();
     if (!changedFocus) held=down;
 }
@@ -113,7 +133,7 @@ bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing
         for (unsigned i=0;i<relCount;++i) batch.key(release[i],true);
     }
     unsigned backspaces=erase;
-    if (erase && prefs.autocomplete) {
+    if (erase && prefs.autocomplete && inlineSuggestions) {
         // Replace any highlighted inline suggestion with U+202F, then erase it too.
         batch.pair(0,0x202F);
         ++backspaces;
@@ -134,7 +154,7 @@ bool HookEngine::plan(UINT vk, uint32_t scalar, const BYTE *keys, bool releasing
     return true;
 }
 
-bool HookEngine::dispatch(const KBDLLHOOKSTRUCT &event, const BYTE *keys, HKL layout,
+bool HookEngine::dispatch(const KBDLLHOOKSTRUCT &event, const BYTE *keys, HKL layout, HWND ime,
                           decltype(&ToUnicodeEx) translate) {
     batch.count=0;
     toggled=false;
@@ -146,6 +166,11 @@ bool HookEngine::dispatch(const KBDLLHOOKSTRUCT &event, const BYTE *keys, HKL la
     if (event.vkCode>255 || prefs.backend!=InputBackend::Hook || prefs.excluded) return false;
     const UINT vk=event.vkCode;
     const bool up=(event.flags&LLKHF_UP)!=0;
+    // An IME can open without a focus change. Never edit across its input.
+    if ((!up || held==vk || armed) && imeOpen(ime)) {
+        reset();
+        return false;
+    }
     if (held==vk) {
         if (up) held=0;
         return true;
@@ -248,7 +273,7 @@ LRESULT CALLBACK keyboard(int code, WPARAM message, LPARAM data) {
             keys[vk]=static_cast<BYTE>((GetAsyncKeyState(vk)&0x8000)>>8);
         keys[VK_CAPITAL]=GetKeyState(VK_CAPITAL)&1;
         HKL layout=GetKeyboardLayout(GetWindowThreadProcessId(foreground,nullptr));
-        bool eat=engine.dispatch(event,keys,layout);
+        bool eat=engine.dispatch(event,keys,layout,ImmGetDefaultIMEWnd(foreground));
         syncMouse();
         if (engine.toggled && !dirty)
             dirty=PostMessageW(window,toggleMessage,0,0)!=FALSE;
@@ -283,7 +308,7 @@ void refresh(const ForegroundApp &target) {
     DWORD pid=0;
     GetWindowThreadProcessId(foreground,&pid);
     if (pid==GetCurrentProcessId() || app.empty()) prefs.excluded=true;
-    engine.focus(std::move(prefs),changedFocus);
+    engine.focus(std::move(prefs),app,changedFocus);
     syncMouse();
     pending=false;
 }

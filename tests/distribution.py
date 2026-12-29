@@ -65,5 +65,18 @@ require(f'current_version{{{version.replace(".",",")}}}', source('platform/windo
 service = next(line for line in source('platform/windows/host.hpp').splitlines() if 'CLSID service_id' in line)
 d1,d2,d3,*tail = [int(x,16) for x in re.findall('0x[0-9a-fA-F]+',service)]
 guid = uuid.UUID(bytes=d1.to_bytes(4,'big')+d2.to_bytes(2,'big')+d3.to_bytes(2,'big')+bytes(tail))
-require('{'+str(guid)+'}', source('packaging/windows.nsi').lower())
+nsis = source('packaging/windows.nsi')
+require('{'+str(guid)+'}', nsis.lower())
+install = nsis.split('Section "Install"', 1)[1].split('SectionEnd', 1)[0]
+commands = [line.strip() for line in install.splitlines() if line.strip() and not line.lstrip().startswith(';')]
+launch = r"""Exec '"$WINDIR\explorer.exe" "$INSTDIR\SKey.exe"'"""
+if nsis.count(launch) != 1:
+    raise ValueError('Expected one desktop launch after installation')
+before, failure = install.split('IfErrors metadataError launch')
+require(r'regsvr32.exe" /s "$INSTDIR\skey_tsf.dll"', before)
+require('CreateShortcut', before)
+require('WriteRegStr HKLM "${ARP}" "UninstallString"', before)
+require('metadataError:', failure)
+if commands[-3:] != ['launch:', launch, 'done:']:
+    raise ValueError('Expected Explorer to launch SKey only on success')
 print(f'Version {version} and TSF class {guid} match packaging')
