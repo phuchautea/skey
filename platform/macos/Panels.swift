@@ -170,7 +170,7 @@ struct TypingPanel: View {
             }
         }
         .frame(minHeight: 43)
-        .help(vni ? "Nhấn phím này để trả tiếng về tie61ng." : "Nhấn phím này để trả tiếng về tieesng.")
+        .help(vni ? "Nhấn phím này để trả tiếng về tie61ng." : "Nhấn phím này để trả tiếng về tieengs.")
     }
 }
 

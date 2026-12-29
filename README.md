@@ -28,6 +28,14 @@ Nhấn phải biểu tượng ở khay để đổi nhanh:
 
 <p align="center"><img src="docs/win-flyout.png" width="560" alt="Bảng ở khay của SKey trên Windows, nền tối và nền sáng"></p>
 
+### macOS
+
+![Bảng điều khiển SKey trên macOS, nền tối và nền sáng](docs/mac-ui.png)
+
+Bấm biểu tượng V/E trên thanh menu để đổi nhanh:
+
+<p align="center"><img src="docs/mac-menu.png" width="560" alt="Bảng trên thanh menu của SKey trên macOS, nền tối và nền sáng"></p>
+
 ## Kiểm chứng hình thức & Quyền riêng tư
 
 Toàn bộ lõi xử lý tiếng Việt được kiểm chứng tự động trong [CI](.github/workflows/ci.yml) ([chi tiết & phạm vi](verify/README.md), [báo cáo kiểm thử](docs/validation.md)):
