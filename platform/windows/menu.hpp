@@ -204,6 +204,11 @@ class Menu {
         light(levels.size()-1,found);
         if (matches==1) activate(levels.size()-1,true);
     }
+    // From a message sent while track waits, which has to be woken.
+    void close() {
+        done=true;
+        PostMessageW(levels[0].wnd,WM_NULL,0,0);
+    }
     void paint(const Level &level,Paint &c) const {
         const int w=MulDiv(level.w,96,static_cast<int>(dpi));
         c.canvas(w,MulDiv(level.h,96,static_cast<int>(dpi)),p,0);
@@ -232,7 +237,7 @@ class Menu {
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_ERASEBKGND: return 1;
         case WM_CAPTURECHANGED:
-            if (!menu->levels.empty() && wnd==menu->levels[0].wnd) menu->done=true;
+            if (!menu->levels.empty() && wnd==menu->levels[0].wnd) menu->close();
             return 0;
         case WM_PRINTCLIENT: case WM_PAINT: {
             PAINTSTRUCT ps{};
@@ -252,10 +257,7 @@ class Menu {
     static LRESULT CALLBACK watch(HWND wnd,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data) {
         auto &menu=*reinterpret_cast<Menu *>(data);
         if ((msg==WM_ACTIVATE && LOWORD(w)==WA_INACTIVE) || msg==WM_CANCELMODE ||
-            msg==WM_DPICHANGED || msg==WM_DESTROY) {
-            menu.done=true;
-            PostMessageW(menu.levels[0].wnd,WM_NULL,0,0);
-        }
+            msg==WM_DPICHANGED || msg==WM_DESTROY) menu.close();
         if (msg==WM_NCDESTROY) RemoveWindowSubclass(wnd,watch,id);
         return DefSubclassProc(wnd,msg,w,l);
     }
@@ -316,7 +318,8 @@ public:
                 if (!got) PostQuitMessage(static_cast<int>(msg.wParam));
                 break;
             }
-            if (done) break;
+            // Closed while waiting, so this message was never the menu's to drop.
+            if (done) { DispatchMessageW(&msg); break; }
             size_t n=0;
             int row=-1;
             if (msg.message==WM_KEYDOWN || msg.message==WM_SYSKEYDOWN) {

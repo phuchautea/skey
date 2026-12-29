@@ -1407,6 +1407,22 @@ bool App::checkMenu() {
         ok=ok && !std::equal(rest.bits,rest.bits+rest.w*rest.h,moved.bits) &&
            !menu.key(VK_RETURN) && menu.result()==CheckUpdate;
     }
+    if (ok && popup) {
+        // Closing from outside must not swallow what was already queued: the
+        // hook types nothing until its refresh message has arrived.
+        auto pump=[] {
+            for (MSG msg{};PeekMessageW(&msg,nullptr,0,0,PM_REMOVE);) DispatchMessageW(&msg);
+        };
+        show(Reference);
+        pump();
+        std::thread([this] {
+            PostMessageW(win,WM_COMMAND,MAKEWPARAM(base+Back,BN_CLICKED),0);
+            SendNotifyMessageW(win,WM_CANCELMODE,0,0);
+        }).join();
+        ok=!Menu(win,dark,dpi,false).track(popup,place);
+        pump();
+        ok=ok && page==Home;
+    }
     if (popup) DestroyMenu(popup);
     return ok && popup;
 }
