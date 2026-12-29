@@ -78,8 +78,8 @@ struct Customization: Codable, Equatable {
     var remembered: [String: Bool] = [:]
     var simple = 0
     // Keep both persisted keys in sync behind one writable preference.
-    private var spell = true
-    private var restoreInvalid = true
+    private var spell = false
+    private var restoreInvalid = false
     var spelling: Bool {
         get { spell }
         set { spell = newValue; restoreInvalid = newValue }
@@ -103,7 +103,12 @@ struct KeyboardPreferences: Codable, Equatable {
     var modern = false
     var custom = Customization()
 
-    static let methods = ["Telex", "VNI", "Simple Telex 1", "Simple Telex 2"]
+    static let methods = [
+        "Telex (w → ư, tw → tư)",
+        "VNI",
+        "Simple Telex 1 (w → w, tw → tw)",
+        "Simple Telex 2 (w → w, tw → tư)"
+    ]
 
     var methodIndex: Int {
         get {
@@ -202,7 +207,12 @@ extension KeyboardPreferences {
         escapeRestores = try values.field(.escapeRestores, default: escapeRestores)
         appearance = try values.field(.appearance, default: appearance)
         modern = try values.field(.modern, default: modern)
-        custom = try values.field(.custom, default: custom)
+        if values.contains(.custom) {
+            custom = try values.decode(Customization.self, forKey: .custom)
+        } else {
+            // Files predating customization implicitly enabled both spelling rules.
+            custom.spelling = true
+        }
     }
 }
 
