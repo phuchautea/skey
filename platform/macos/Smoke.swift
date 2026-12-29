@@ -574,6 +574,12 @@ struct Smoke {
     }
 
     #if os(macOS)
+    @MainActor private static func controls<T: NSControl>(_ type: T.Type, in view: NSView) -> [T] {
+        if view.isHidden { return [] }
+        if let control = view as? T { return [control] }
+        return view.subviews.flatMap { controls(type, in: $0) }
+    }
+
     // Exercise the native controls offscreen. Do not click the real login item.
     @MainActor private static func testDashboard() throws {
         _ = NSApplication.shared
@@ -590,21 +596,13 @@ struct Smoke {
                               styleMask: .borderless, backing: .buffered, defer: false)
         let panel = NSHostingView(rootView: TypingPanel(options: binding))
         window.contentView = panel
-        func controls<T: NSControl>(_ type: T.Type) -> [T] {
-            func find(_ view: NSView) -> [T] {
-                if view.isHidden { return [] }
-                if let control = view as? T { return [control] }
-                return view.subviews.flatMap(find)
-            }
-            return find(panel)
-        }
         func layout() {
             panel.rootView = TypingPanel(options: binding)
             panel.layoutSubtreeIfNeeded()
             precondition(panel.fittingSize.height <= 454 && panel.fittingSize.width <= 598)
         }
         func choose(_ name: String, _ index: Int) {
-            let segments = controls(NSSegmentedControl.self)
+            let segments = controls(NSSegmentedControl.self, in: panel)
             let picker = segments.first { $0.label(forSegment: 0) == name }!
             precondition(picker.isEnabled && picker.isEnabled(forSegment: index))
             picker.selectedSegment = index
@@ -632,25 +630,21 @@ struct Smoke {
                 }
                 let useful = typed(initials: true) != typed(initials: false)
                 precondition(useful == (i == 0 || spelling))
-                for expand in [false, true] {
-                    prefs.custom.expand = expand
-                    layout()
-                    let switches = controls(NSSwitch.self)
-                    let expected = 7 + (useful ? 1 : 0) + (expand ? 1 : 0)
-                    precondition(switches.count == expected && switches.allSatisfy(\.isEnabled))
-                }
+                layout()
+                let switches = controls(NSSwitch.self, in: panel)
+                precondition(switches.count == (useful ? 8 : 7) && switches.allSatisfy(\.isEnabled))
             }
         }
 
         // Each stored option must change a distinct visible switch.
         var changed = Set<ObjectIdentifier>()
         let paths: [WritableKeyPath<Customization, Bool>] = [
-            \.spelling, \.fjwz, \.freeTone, \.expand, \.expandEnglish, \.autocomplete, \.remember, \.detectGames
+            \.spelling, \.fjwz, \.freeTone, \.expand, \.autocomplete, \.remember, \.detectGames
         ]
         prefs.methodIndex = 0
         layout()
         for path in paths {
-            let switches = controls(NSSwitch.self)
+            let switches = controls(NSSwitch.self, in: panel)
             let before = switches.map(\.state)
             prefs.custom[keyPath: path].toggle()
             layout()
@@ -660,11 +654,11 @@ struct Smoke {
             layout()
         }
         func button(_ title: String) -> NSButton? {
-            controls(NSButton.self).first { $0.title == title && $0.isEnabled }
+            controls(NSButton.self, in: panel).first { $0.title == title && $0.isEnabled }
         }
         prefs.escapeRestores = false
         layout()
-        precondition(button("Esc") == nil)
+        precondition(button("Esc") == nil && button("Không đặt") != nil)
         prefs.escapeRestores = true
         layout()
         func record(_ button: NSButton, code: UInt16) {
@@ -686,12 +680,127 @@ struct Smoke {
         try store.save(prefs)
         let saved = try PreferenceStore(file: file).load()
         precondition(saved.custom.toggle.title == "F9" && saved.custom.restore.title == "F8")
+        record(button("F8")!, code: 51)
+        precondition(!prefs.escapeRestores && prefs.restoreKey == .cleared)
+        record(button("Không đặt")!, code: 53)
+        precondition(prefs.escapeRestores && prefs.custom.restore == .escape)
+        record(button("F9")!, code: 117)
+        record(button("Esc")!, code: 51)
+        try store.save(prefs)
+        let cleared = try PreferenceStore(file: file).load()
+        precondition(cleared.custom.toggle == .cleared && !cleared.escapeRestores)
+
+        let macros = NSHostingView(rootView: MacroPanel(custom: binding.custom))
+        window.contentView = macros
+        for enabled in [false, true] {
+            prefs.custom.expand = enabled
+            for english in [false, true] {
+                prefs.custom.expandEnglish = english
+                macros.rootView = MacroPanel(custom: binding.custom)
+                macros.layoutSubtreeIfNeeded()
+                let switches = controls(NSSwitch.self, in: macros)
+                precondition(switches.map(\.state) == [enabled ? .on : .off, english ? .on : .off])
+            }
+        }
+
+        let apps = NSHostingView(rootView: AppsPanel(custom: binding.custom, recent: "test.app"))
+        window.contentView = apps
+        for remember in [false, true] {
+            prefs.custom.remember = remember
+            prefs.custom.detectGames = !remember
+            apps.rootView = AppsPanel(custom: binding.custom, recent: "test.app")
+            apps.layoutSubtreeIfNeeded()
+            let switches = controls(NSSwitch.self, in: apps)
+            precondition(switches.map(\.state) == [remember ? .on : .off, remember ? .off : .on])
+        }
+
+        var macro = MacroDraft()
+        macro.key = "VN"
+        macro.text = "Việt Nam"
+        macro.save(in: &prefs.custom.macros)
+        let id = "test.app"
+        var rule = AppRuleDraft(id, in: prefs.custom)
+        rule.mode = .english
+        rule.save(in: &prefs.custom)
+        try store.save(prefs)
+        prefs = try PreferenceStore(file: file).load()
+        precondition(prefs.custom.macros == ["vn": "Việt Nam"] && prefs.custom.modes == [id: .english])
+        macro = MacroDraft("vn", in: prefs.custom.macros)
+        rule = AppRuleDraft(id, in: prefs.custom)
+        precondition(macro.text == "Việt Nam" && macro.key == "vn" && rule.mode == .english)
+        macro.key = "tv"
+        macro.text = "Tiếng Việt"
+        macro.save(in: &prefs.custom.macros)
+        rule.mode = .exclude
+        rule.save(in: &prefs.custom)
+        prefs.custom.remembered[id] = true
+        try store.save(prefs)
+        prefs = try PreferenceStore(file: file).load()
+        precondition(prefs.custom.macros == ["tv": "Tiếng Việt"] && prefs.mode(in: AppIdentity(id: id)) == .exclude)
+        macro.delete(in: &prefs.custom.macros)
+        rule.delete(in: &prefs.custom)
+        try store.save(prefs)
+        prefs = try PreferenceStore(file: file).load()
+        precondition(prefs.custom.macros.isEmpty && prefs.custom.modes.isEmpty && prefs.custom.remembered.isEmpty)
+    }
+
+    @MainActor private static func testSample() {
+        var preferences = KeyboardPreferences()
+        var view: PreviewPanel {
+            PreviewPanel(options: Binding(get: { preferences }, set: { preferences = $0 }))
+        }
+        let panel = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 598, height: 454),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = panel
+        panel.layoutSubtreeIfNeeded()
+        let field = controls(NSTextField.self, in: panel).first!
+        let clear = controls(NSButton.self, in: panel).first!
+        precondition(window.makeFirstResponder(field))
+        func type(_ text: String) {
+            for character in text {
+                let code: UInt16 = character == "\u{7f}" ? 51 : character == " " ? 49 : 0
+                let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                             windowNumber: window.windowNumber, context: nil, characters: String(character),
+                                             charactersIgnoringModifiers: String(character), isARepeat: false, keyCode: code)!
+                window.sendEvent(event)
+            }
+        }
+        type("tieengs Vieetj")
+        precondition(field.stringValue == "tiếng Việt", field.stringValue)
+        field.currentEditor()!.selectedRange = NSRange(location: 0, length: 5)
+        type("as")
+        precondition(field.stringValue == "á Việt", field.stringValue)
+        clear.performClick(nil)
+        precondition(field.stringValue.isEmpty)
+        type("ab\u{7f}s")
+        precondition(field.stringValue == "á", field.stringValue)
+        clear.performClick(nil)
+        preferences.methodIndex = 1
+        panel.rootView = view
+        panel.layoutSubtreeIfNeeded()
+        type("tie61ng Vie65t")
+        precondition(field.stringValue == "tiếng Việt", field.stringValue)
+        clear.performClick(nil)
+        preferences.custom.expand = true
+        preferences.custom.macros = ["vn": "Việt Nam"]
+        panel.rootView = view
+        panel.layoutSubtreeIfNeeded()
+        type("vn ")
+        precondition(field.stringValue == "Việt Nam ", field.stringValue)
+        clear.performClick(nil)
+        preferences.enabled = false
+        panel.rootView = view
+        panel.layoutSubtreeIfNeeded()
+        type("a1")
+        precondition(field.stringValue == "a1", field.stringValue)
     }
     #endif
 
     @MainActor static func main() throws {
         #if os(macOS)
         try testDashboard()
+        testSample()
         #endif
         try testPreferences()
         testModes()

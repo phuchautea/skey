@@ -5,6 +5,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case typing = "Bảng điều khiển"
     case macros = "Gõ tắt"
     case apps = "Ứng dụng"
+    case preview = "Gõ thử"
     case about = "Giới thiệu"
 
     var id: Self { self }
@@ -13,6 +14,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .typing: return "keyboard"
         case .apps: return "square.grid.2x2.fill"
         case .macros: return "bolt.fill"
+        case .preview: return "pencil"
         case .about: return "info.circle.fill"
         }
     }
@@ -43,7 +45,6 @@ private struct SettingsContent: View {
     @ObservedObject var agent: Agent
     @ObservedObject private var updater = Updater.shared
     @Environment(\.accessibilityReduceTransparency) private var opaque
-    @State private var reference = false
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -86,12 +87,6 @@ private struct SettingsContent: View {
                 } else if !agent.running {
                     Button("Thử bật lại bộ gõ", action: agent.checkTrust)
                 }
-                Button { reference.toggle() } label: {
-                    Label("Tra cứu dấu Telex và VNI", systemImage: "questionmark.circle")
-                }
-                .labelStyle(.iconOnly).buttonStyle(.borderless).font(.title3)
-                .help("Tra cứu dấu Telex và VNI")
-                .popover(isPresented: $reference) { Reference().frame(width: 450).padding(12) }
             }
         }
         .frame(height: 38)
@@ -104,12 +99,10 @@ private struct SettingsContent: View {
                 .overlay(alignment: .trailing) { Divider() }
             VStack(alignment: .leading, spacing: 0) {
                 heading
-                ScrollViewReader { scroll in
-                    detail(scroll)
-                        .formStyle(.grouped)
-                        .scrollContentBackground(.hidden)
-                        .id(agent.section)
-                }
+                detail
+                    .padding(.horizontal, 22).padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+                    .id(agent.section)
             }
             .background {
                 if opaque { Color(nsColor: .controlBackgroundColor) }
@@ -124,38 +117,62 @@ private struct SettingsContent: View {
         }
     }
 
-    @ViewBuilder private func detail(_ scroll: ScrollViewProxy) -> some View {
+    @ViewBuilder private var detail: some View {
         switch agent.section {
-        case .typing:
-            ScrollView {
-                TypingPanel(options: $agent.options).padding(.horizontal, 22).padding(.vertical, 16)
-            }
-        case .apps:
-            Form { AppsPanel(custom: $agent.options.custom) }
-        case .macros:
-            Form { MacroPanel(custom: $agent.options.custom, scroll: scroll) }
-        case .about:
-            Form { about }
+        case .typing: ScrollView { TypingPanel(options: $agent.options) }
+        case .macros: MacroPanel(custom: $agent.options.custom)
+        case .apps: AppsPanel(custom: $agent.options.custom, recent: agent.target.id)
+        case .preview: PreviewPanel(options: $agent.options)
+        case .about: ScrollView { about }
         }
     }
 
-    @ViewBuilder private var about: some View {
-        Section("SKey \(Updater.version)") {
-            Text("Bộ gõ tiếng Việt cho Windows và macOS · Telex và VNI")
-            LabeledContent("Tác giả") {
-                Link("Vu Hoang Lam · vhlam.com", destination: URL(string: "https://vhlam.com")!)
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            settingsCard {
+                HStack(spacing: 12) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable().frame(width: 64, height: 64)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("SKey \(Updater.version)").font(.title2.bold())
+                        Text("Bộ gõ tiếng Việt cho Windows và macOS · Telex và VNI")
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }.padding(.vertical, 12)
+                Divider()
+                HStack {
+                    Text("Tác giả").frame(width: 68, alignment: .leading)
+                    Text("Vu Hoang Lam")
+                    Spacer()
+                    Link("vhlam.com", destination: URL(string: "https://vhlam.com")!)
+                        .buttonStyle(.bordered)
+                }.frame(minHeight: 48)
             }
-            Link("Trang phát hành", destination: ReleaseInfo.releases)
-        }
-        Section("Phiên bản") {
-            Toggle("Tự động kiểm tra cập nhật", isOn: $agent.options.autoUpdate)
+            Text("Phiên bản").foregroundStyle(.secondary).padding(.top, 12)
+            settingsCard {
+                Toggle(isOn: $agent.options.autoUpdate) {
+                    HStack { Text("Tự động kiểm tra cập nhật"); Spacer() }
+                }
+                .toggleStyle(.switch).frame(minHeight: 48)
                 .help("Kiểm tra phiên bản trên GitHub mỗi ngày.")
-            Button("Kiểm tra cập nhật…", action: updater.checkManually).disabled(updater.checking)
-            if !updater.status.isEmpty { Text(updater.status).foregroundStyle(.secondary) }
-            if let release = updater.available, release.installable {
-                Button(updater.installing ? "Đang tải…" : "Cập nhật SKey \(release.tag)…") {
-                    updater.install(release)
-                }.buttonStyle(.borderedProminent).disabled(updater.installing)
+                Divider()
+                HStack {
+                    Text(updater.status.isEmpty ? "Kiểm tra bản mới" : updater.status)
+                    Spacer()
+                    if let release = updater.available, release.installable {
+                        Button(updater.installing ? "Đang tải…" : "Cập nhật \(release.tag)…") {
+                            updater.install(release)
+                        }.buttonStyle(.borderedProminent).disabled(updater.installing)
+                    }
+                    Button("Kiểm tra…", action: updater.checkManually).disabled(updater.checking)
+                }.frame(minHeight: 48)
+                Divider()
+                HStack {
+                    Text("Trang phát hành")
+                    Spacer()
+                    Link("Mở GitHub", destination: ReleaseInfo.releases).buttonStyle(.bordered)
+                }.frame(minHeight: 48)
             }
         }
     }

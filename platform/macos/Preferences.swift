@@ -122,6 +122,15 @@ struct KeyboardPreferences: Codable, Equatable {
         }
     }
 
+    // Preserve the on-disk chord + enabled flag, including disabled legacy shortcuts.
+    var restoreKey: KeyChord {
+        get { escapeRestores ? custom.restore : .cleared }
+        set {
+            escapeRestores = newValue != .cleared
+            custom.restore = escapeRestores ? newValue : .escape
+        }
+    }
+
     var rules: UInt8 {
         var bits = 0
         if method == UInt8(SK_TELEX) {
