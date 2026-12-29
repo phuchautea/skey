@@ -4,6 +4,7 @@
 #include "menu.hpp"
 #include <commdlg.h>
 #include <algorithm>
+#include <functional>
 
 namespace sk_win {
 inline bool darkTheme(unsigned theme) { return theme==2 || (!theme && ui::systemDark()); }
@@ -87,8 +88,9 @@ inline bool writeText(const std::wstring &path,const std::wstring &text) {
     return false;
 }
 
-// A caption-less window with owner-drawn controls. Children repaint the
-// pixels of paint() below them, so every face can stay translucent.
+// A dialog with owner-drawn controls, either a caption-less window or a page
+// of the settings window. Children repaint the pixels of paint() below them,
+// so every face can stay translucent.
 struct Dialog {
     struct Field {
         int id,x,y,w,h;
@@ -99,6 +101,7 @@ struct Dialog {
     };
     std::vector<Field> fields{};
     ui::Palette p{};
+    HWND wnd=nullptr;
     HFONT font=nullptr;
     UINT dpi=96;
     int hover=0;
@@ -118,26 +121,28 @@ struct Dialog {
     virtual bool face(const Field &,const DRAWITEMSTRUCT &,ui::Paint &) const { return false; }
     virtual bool handle(HWND w,int id,int event)=0;
     virtual bool message(HWND,UINT,WPARAM) { return false; }
+    virtual bool caption(int x,int y) const { return y<58 && x<span()-56; }
     virtual bool control(HWND,UINT,WPARAM) { return false; }
 
     int px(int n) const { return MulDiv(n,static_cast<int>(dpi),96); }
     float zoom() const { return float(dpi)/96.f; }
     INT_PTR run(HWND parent) {
-        return DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(D_PANEL),parent,proc,
+        return DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(D_PANEL),GetAncestor(parent,GA_ROOT),proc,
                                reinterpret_cast<LPARAM>(this));
     }
-    void theme(HWND w) {
+    virtual void theme(HWND w) {
         p=ui::dress(w,dark);
         ui::repaint(w);
     }
-    void position(HWND w,const RECT *suggested=nullptr) {
+    // Centred on the owner, or where a change of monitor suggests.
+    virtual void position(HWND w,const RECT *suggested=nullptr) {
         MONITORINFO info{};
         info.cbSize=sizeof(info);
         HWND owner=GetWindow(w,GW_OWNER);
         GetMonitorInfoW(suggested?MonitorFromRect(suggested,MONITOR_DEFAULTTONEAREST):
                         MonitorFromWindow(owner,MONITOR_DEFAULTTONEAREST),&info);
         const RECT work=info.rcWork;
-        while (dpi>72 && (px(height())>work.bottom-work.top || px(span())>work.right-work.left)) dpi-=4;
+        dpi=ui::fitted(dpi,work,span(),height());
         RECT anchor=work;
         if (owner && IsWindowVisible(owner) && !IsIconic(owner)) GetWindowRect(owner,&anchor);
         int x=suggested?suggested->left:(anchor.left+anchor.right-px(span()))/2;
@@ -145,13 +150,16 @@ struct Dialog {
         x=std::max<int>(work.left,std::min<int>(x,work.right-px(span())));
         y=std::max<int>(work.top,std::min<int>(y,work.bottom-px(height())));
         SetWindowPos(w,nullptr,x,y,px(span()),px(height()),SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED);
+        arrange(w);
+    }
+    void arrange(HWND w) {
         HFONT next=CreateFontW(-px(14),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         for (auto &f:fields) {
             HWND child=GetDlgItem(w,f.id);
             const int dx=f.input()?12:0,dy=f.input()?8:0;
-            // Round each list row once so fractional DPI never clips the fourth row.
-            const int h=f.id==I_LIST?4*px(34):px(f.h-2*dy);
+            // Round each list row once so fractional DPI never clips the last one.
+            const int h=f.id==I_LIST?f.h/34*px(34):px(f.y+f.h-dy)-px(f.y+dy);
             MoveWindow(child,px(f.x+dx),px(f.y+dy),px(f.x+f.w-dx)-px(f.x+dx),h,FALSE);
             SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(next),FALSE);
             if (f.id==I_LIST) SendMessageW(child,LB_SETITEMHEIGHT,0,px(34));
@@ -161,6 +169,7 @@ struct Dialog {
         theme(w);
     }
     bool create(HWND w) {
+        wnd=w;
         SetDialogDpiChangeBehavior(w,DDC_DISABLE_ALL,DDC_DISABLE_ALL);
         dpi=GetDpiForWindow(w);
         layout();
@@ -193,14 +202,8 @@ struct Dialog {
                     radius=8;
                     if (hot) c.box(2,2,36,36,radius,0xffc42b1c);
                     c.symbol(ui::Glyph::Close,20,20,11,hot?0xffffffff:p.ink);
-                } else if (!face(f,item,c)) {
-                    const bool danger=id==I_DELETE && hot;
-                    if (disabled) c.box(0,1,f.w,f.h-3,radius,p.card);
-                    else c.raised(1,1,f.w-2,f.h-4,radius,p,primary?p.solid:p.raised);
-                    if (hot) c.box(1,1,f.w-2,f.h-4,radius,primary?0x1e808080:p.hover);
-                    c.text(f.label,0,0,f.w,f.h-2,14,primary?p.onSolid:disabled?p.muted:danger?p.danger:p.ink,
-                           primary,ui::StringAlignmentCenter);
-                }
+                } else if (!face(f,item,c))
+                    c.push(f.w,f.h,f.label,p,hot,!disabled,primary,id==I_DELETE);
                 if ((item.itemState&(ODS_FOCUS|ODS_NOFOCUSRECT))==ODS_FOCUS && !f.native())
                     c.focus(1,1,f.w-2,f.h-(f.h==36?4:2),radius,primary?p.amber:p.ink);
             });
@@ -208,9 +211,8 @@ struct Dialog {
         }
     }
     // Opaque wells behind the native controls, lit while they have the focus.
-    void wells(HWND w,ui::Paint &c,int labels) const {
+    void wells(HWND w,ui::Paint &c) const {
         for (auto &f:fields) if (f.input()) {
-            if (*f.label) c.text(f.label,labels,f.y,f.x-labels,36,14,p.ink);
             c.box(f.x,f.y,f.w,f.h,9,p.field);
             if (GetFocus()==GetDlgItem(w,f.id)) c.focus(f.x,f.y,f.w,f.h,9,p.muted);
         }
@@ -266,7 +268,8 @@ struct Dialog {
         case WM_NCHITTEST: {
             POINT pt{static_cast<short>(LOWORD(lp)),static_cast<short>(HIWORD(lp))};
             ScreenToClient(w,&pt);
-            SetWindowLongPtrW(w,DWLP_MSGRESULT,pt.y<d->px(58) && pt.x<d->px(d->span()-56)?HTCAPTION:HTCLIENT);
+            const int x=MulDiv(pt.x,96,static_cast<int>(d->dpi)),y=MulDiv(pt.y,96,static_cast<int>(d->dpi));
+            SetWindowLongPtrW(w,DWLP_MSGRESULT,d->caption(x,y)?HTCAPTION:HTCLIENT);
             return TRUE;
         }
         case WM_WINDOWPOSCHANGED: ui::revealed(w,lp); return FALSE;
@@ -358,75 +361,96 @@ inline bool ask(HWND parent,const std::wstring &text,const wchar_t *action,bool 
     return Notice(text,careful?Notice::Careful:Notice::Question,action).run(parent)==IDOK;
 }
 
+// A page of the settings window that edits a table or records shortcuts.
 enum class Panel { Apps, Macros, Shortcuts };
-struct SettingsDialog : Dialog {
+struct SettingsPanel : Dialog {
+    static constexpr int width=578,tall=494;
+    static constexpr int listRows=9;
     Panel panel;
-    Preferences &prefs;
+    Preferences prefs; // the app's own copy may lack the macro table
     std::wstring current;
+    std::function<void(ui::Paint &)> behind;
     WORD toggle,restoreKey;
+    bool clash=false;
     std::wstring selected;
     struct Row { std::wstring name,detail; };
     std::vector<Row> rows;
     int sliding=0,wheel=0;
     DWORD started=0;
     Rule choice=Automatic;
-    SettingsDialog(Panel kind,Preferences &settings,std::wstring app,bool darkMode)
-        : Dialog(darkMode), panel(kind), prefs(settings), current(std::move(app)),
-          toggle(settings.toggleKey), restoreKey(settings.escape?settings.restoreKey:WORD(0)) {}
+    SettingsPanel(Panel kind,std::wstring app,bool darkMode,std::function<void(ui::Paint &)> scene)
+        : Dialog(darkMode), panel(kind), prefs(Preferences::read(kind==Panel::Macros)),
+          current(std::move(app)), behind(std::move(scene)),
+          toggle(prefs.toggleKey), restoreKey(prefs.escape?prefs.restoreKey:WORD(0)) {}
     static bool pill(int id) { return id==I_ENABLE || id==I_OFF; }
     bool keys() const { return panel==Panel::Shortcuts; }
     bool macroPage() const { return panel==Panel::Macros; }
-    int span() const override { return 512; }
-    int height() const override { return keys()?274:macroPage()?592:552; }
-    const wchar_t *title() const { return keys()?L"Phím tắt":macroPage()?L"Gõ tắt":L"Ứng dụng"; }
+    int span() const override { return width; }
+    int height() const override { return tall; }
+    bool caption(int,int) const override { return false; }
+    // The settings window owns the material, the scale and the place.
+    void theme(HWND w) override { ui::repaint(w); }
+    void position(HWND w,const RECT *) override { arrange(w); }
+    void sync(const ui::Palette &colours,bool darkMode) {
+        p=colours;
+        dark=darkMode;
+        prefs=Preferences::read(macroPage());
+        ui::repaint(wnd);
+    }
     void layout() override {
-        const int footer=height()-56;
         if (keys()) {
             fields={
-                {I_TOGGLE,204,98,274,36,L"Đổi Việt / Anh",ES_READONLY|ES_AUTOHSCROLL},
-                {I_RESTORE,204,150,274,36,L"Khôi phục từ",ES_READONLY|ES_AUTOHSCROLL},
-                {I_DEFAULTS,20,footer,110,36,L"Mặc định"},
-                {IDCANCEL,296,footer,92,36,L"Hủy"}
+                {I_TOGGLE,268,12,274,36,L"Chuyển Việt / Anh",ES_READONLY|ES_AUTOHSCROLL},
+                {I_RESTORE,268,64,274,36,L"Khôi phục từ đang gõ",ES_READONLY|ES_AUTOHSCROLL},
+                {I_DEFAULTS,20,124,170,36,L"Dùng phím mặc định"}
             };
-        } else {
-            fields={
-                {I_ENABLE,28,64,456,44,macroPage()?L"Bật gõ tắt":L"Nhớ Việt / Anh theo ứng dụng"},
-                {I_OFF,28,110,456,44,macroPage()?L"Cả khi tắt tiếng Việt":L"Tạm ngừng gõ và gõ tắt trong game"},
-                {I_LIST,26,180,460,136,L"",LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|LBS_NOINTEGRALHEIGHT},
-                {I_NAME,112,338,262,36,macroPage()?L"Viết tắt":L"Tệp .exe",ES_AUTOHSCROLL|(macroPage()?ES_LOWERCASE:0u)},
-                {macroPage()?I_NEW:I_IMPORT,384,338,108,36,macroPage()?L"Mới":L"Chọn tệp…"}
-            };
-            if (macroPage()) {
-                fields.push_back({I_VALUE,112,386,380,80,L"Thay bằng",ES_MULTILINE|ES_AUTOVSCROLL|ES_WANTRETURN});
-                fields.push_back({I_IMPORT,20,482,92,36,L"Nhập…"});
-                fields.push_back({I_EXPORT,122,482,92,36,L"Xuất…"});
-            } else {
-                for (int i=0;i<4;++i) fields.push_back({I_RULE+i,20+118*i,386,118,40,rules[i]});
-                fields.push_back({I_CURRENT,20,442,174,36,L"Ứng dụng vừa dùng"});
-            }
-            fields.push_back({I_DELETE,296,footer-54,92,36,L"Xóa"});
-            fields.push_back({I_SAVE,398,footer-54,94,36,L"Lưu"});
+            return;
         }
-        fields.push_back({IDOK,398,footer,94,36,keys()?L"Lưu":L"Xong"});
-        fields.push_back({I_CLOSE,456,10,40,40,L"Đóng"});
+        fields={
+            {I_ENABLE,28,4,522,44,macroPage()?L"Bật gõ tắt":L"Nhớ Việt / Anh theo ứng dụng"},
+            {I_OFF,28,48,522,44,macroPage()?L"Cả khi tắt tiếng Việt":L"Tạm ngừng gõ và gõ tắt trong game"},
+            {I_LIST,26,114,248,34*listRows,L"",LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|LBS_NOINTEGRALHEIGHT},
+            {I_NAME,294,132,264,36,macroPage()?L"Viết tắt":L"Tệp .exe",ES_AUTOHSCROLL|(macroPage()?ES_LOWERCASE:0u)}
+        };
+        if (macroPage()) {
+            fields.push_back({I_VALUE,294,202,264,152,L"Thay bằng",ES_MULTILINE|ES_AUTOVSCROLL|ES_WANTRETURN});
+            fields.push_back({I_NEW,294,366,80,36,L"Mới"});
+        } else
+            for (int i=0;i<4;++i) fields.push_back({I_RULE+i,294,202+38*i,264,38,rules[i]});
+        fields.push_back({I_DELETE,384,366,80,36,L"Xóa"});
+        fields.push_back({I_SAVE,474,366,84,36,L"Lưu"});
+        if (macroPage()) {
+            fields.push_back({I_IMPORT,20,438,125,36,L"Nhập…"});
+            fields.push_back({I_EXPORT,155,438,125,36,L"Xuất…"});
+        } else {
+            fields.push_back({I_IMPORT,20,438,104,36,L"Chọn tệp…"});
+            fields.push_back({I_CURRENT,134,438,146,36,L"Ứng dụng vừa dùng"});
+        }
+    }
+    std::wstring note() const {
+        if (keys()) return clash?L"Chọn hai phím khác nhau.":
+                                 L"Chọn một ô và nhấn tổ hợp phím. Nhấn Backspace để xóa.";
+        if (macroPage() && !prefs.macrosOK) return L"Không đọc được bảng gõ tắt. Không thể lưu thay đổi.";
+        return macroPage()?L"Nhấn phím cách để bung từ viết tắt.":L"Quy tắc ở đây được ưu tiên hơn.";
     }
     void paint(HWND w,ui::Paint &c) const override {
-        c.canvas(span(),height(),p);
-        c.symbol(keys()?ui::Glyph::Keys:macroPage()?ui::Glyph::Flash:ui::Glyph::Apps,32,30,18,p.ink);
-        c.text(title(),54,0,380,60,18,p.ink,true);
+        behind(c);
+        const ui::Ink tone=clash || (macroPage() && !prefs.macrosOK)?p.amber:p.muted;
         if (keys()) {
-            c.text(L"Chọn một ô và nhấn tổ hợp phím. Nhấn Backspace để xóa.",22,46,470,30,14,p.muted);
-            c.box(20,84,472,116,14,p.card);
-            c.divider(34,142,444,p.line);
+            c.box(20,4,538,104,14,p.card);
+            c.divider(36,56,506,p.line);
+            for (auto &f:fields) if (f.input()) c.text(f.label,36,f.y,220,36,14,p.ink);
+            c.text(note().c_str(),204,124,354,36,13,tone);
         } else {
-            c.box(20,58,472,102,14,p.card);
-            c.divider(36,109,440,p.line);
-            c.box(20,174,472,148,14,p.field);
-            if (GetFocus()==GetDlgItem(w,I_LIST)) c.focus(20,174,472,148,14,p.muted);
-            c.text(macroPage()?L"Nhấn phím cách để bung từ viết tắt.":
-                   L"Quy tắc thủ công ưu tiên hơn chế độ tự động.",22,height()-56,366,34,13,p.muted);
+            c.box(20,4,538,88,14,p.card);
+            c.divider(36,48,506,p.line);
+            c.box(20,108,260,34*listRows+12,14,p.field);
+            if (GetFocus()==GetDlgItem(w,I_LIST)) c.focus(20,108,260,34*listRows+12,14,p.muted);
+            for (auto &f:fields) if (f.input()) c.text(f.label,296,f.y-28,240,26,13,p.muted);
+            if (!macroPage()) c.text(L"Quy tắc",296,174,240,26,13,p.muted);
+            c.text(note().c_str(),296,408,262,40,13,tone,false,ui::StringAlignmentNear,true);
         }
-        wells(w,c,keys()?36:22);
+        wells(w,c);
     }
     bool face(const Field &f,const DRAWITEMSTRUCT &item,ui::Paint &c) const override {
         const bool down=(item.itemState&ODS_SELECTED)!=0;
@@ -434,27 +458,33 @@ struct SettingsDialog : Dialog {
         if (f.id==I_LIST) {
             if (item.itemID>=rows.size()) return true;
             const auto &row=rows[item.itemID];
-            if (down) c.box(0,1,460,32,8,p.raised);
-            c.text(row.name.c_str(),12,0,188,34,14,p.ink,down);
-            c.text(row.detail.c_str(),208,0,240,34,14,p.muted);
+            const int split=macroPage()?84:132;
+            if (down) c.box(0,1,248,32,8,p.raised);
+            c.text(row.name.c_str(),12,0,split-8,34,14,p.ink,down);
+            c.text(row.detail.c_str(),12+split,0,228-split,34,14,p.muted);
             return true;
         }
         if (pill(f.id)) {
             const bool on=f.id==I_ENABLE?(macroPage()?prefs.macros:prefs.remember):
                                          (macroPage()?prefs.macrosOff:prefs.games);
-            c.text(f.label,8,0,380,44,14,p.ink);
-            c.toggle(408,11,p,on,hot,f.id==sliding?GetTickCount()-started:ui::slideDuration);
+            c.text(f.label,8,0,440,44,14,p.ink);
+            c.toggle(474,11,p,on,hot,f.id==sliding?GetTickCount()-started:ui::slideDuration);
             return true;
         }
         if (f.id<I_RULE) return false;
-        const bool on=f.id==I_RULE+static_cast<int>(choice);
-        c.box(-(f.id-I_RULE)*118,0,472,40,11,p.well);
-        if (on) c.raised(3,3,112,34,8,p,p.raised);
-        c.text(f.label,0,0,118,40,14,on || hot?p.ink:p.muted,on,ui::StringAlignmentCenter);
+        const int index=f.id-I_RULE;
+        const bool on=index==static_cast<int>(choice);
+        c.box(0,-38*index,264,152,11,p.well);
+        if (on) c.raised(3,3,258,32,8,p,p.raised);
+        c.text(f.label,14,0,240,38,14,on || hot?p.ink:p.muted,on);
         return true;
     }
     bool control(HWND child,UINT msg,WPARAM wp) override {
         const int id=GetDlgCtrlID(child);
+        if (id==I_NAME && wp==VK_RETURN && (msg==WM_KEYDOWN || msg==WM_CHAR)) {
+            if (msg==WM_KEYDOWN) SendMessageW(GetDlgItem(wnd,I_SAVE),BM_CLICK,0,0);
+            return true;
+        }
         if (id!=I_LIST && id!=I_VALUE) return false;
         if (msg==WM_MOUSEWHEEL) {
             wheel+=GET_WHEEL_DELTA_WPARAM(wp);
@@ -463,7 +493,7 @@ struct SettingsDialog : Dialog {
             if (id==I_VALUE) SendMessageW(child,EM_LINESCROLL,0,lines);
             else {
                 int top=static_cast<int>(SendMessageW(child,LB_GETTOPINDEX,0,0));
-                top=std::max(0,std::min(top+lines,static_cast<int>(rows.size())-4));
+                top=std::max(0,std::min(top+lines,static_cast<int>(rows.size())-listRows));
                 SendMessageW(child,LB_SETTOPINDEX,top,0);
             }
             return true;
@@ -475,8 +505,8 @@ struct SettingsDialog : Dialog {
         GetClientRect(child,&area);
         ui::buffered(dc,area,zoom(),[&](ui::Paint &c) {
             c.g.Clear(ui::Color(p.field));
-            c.text(macroPage()?L"Chưa có mục gõ tắt nào":L"Chưa có quy tắc ứng dụng nào",
-                   0,0,460,136,14,p.muted,false,ui::StringAlignmentCenter);
+            c.text(macroPage()?L"Chưa có mục gõ tắt nào":L"Chưa có quy tắc nào",
+                   0,0,248,34*listRows,14,p.muted,false,ui::StringAlignmentCenter);
         });
         if (msg==WM_PAINT) EndPaint(child,&ps);
         return true;
@@ -547,28 +577,36 @@ struct SettingsDialog : Dialog {
     }
     static inline constexpr const wchar_t *rules[]={L"Theo mặc định",L"Luôn Việt",L"Luôn Anh",L"Loại trừ"};
     bool init(HWND w) override {
-        SetWindowTextW(w,title());
         if (keys()) {
             for (int id : {I_TOGGLE,I_RESTORE}) {
                 auto *key=id==I_TOGGLE?&toggle:&restoreKey;
                 SetWindowSubclass(GetDlgItem(w,id),capture,id,reinterpret_cast<DWORD_PTR>(key));
                 SetDlgItemTextW(w,id,chordName(*key).c_str());
             }
-            return true;
+            return false;
         }
         if (macroPage()) {
-            prefs=Preferences::read(true);
-            if (!prefs.macrosOK) {
+            if (!prefs.macrosOK)
                 for (int id : {I_IMPORT,I_SAVE,I_DELETE}) EnableWindow(GetDlgItem(w,id),FALSE);
-                warn(w,L"Không đọc được bảng gõ tắt. Không thể lưu thay đổi.");
-            }
             SendDlgItemMessageW(w,I_VALUE,EM_LIMITTEXT,2048,0);
         } else {
             EnableWindow(GetDlgItem(w,I_CURRENT),!current.empty());
         }
         SendDlgItemMessageW(w,I_NAME,EM_LIMITTEXT,macroPage()?SK_CAPACITY:255,0);
         load(w);
-        return true;
+        return false;
+    }
+    // Both shortcuts apply as soon as they are recorded and differ.
+    void record(HWND w) {
+        clash=toggle && toggle==restoreKey;
+        auto next=Preferences::read();
+        const bool same=next.toggleKey==toggle && (next.escape?next.restoreKey:WORD(0))==restoreKey;
+        if (!clash && !same) {
+            next.toggleKey=toggle; next.restoreKey=restoreKey;
+            next.escape=restoreKey!=0;
+            if (!next.saveShortcuts() || !next.save()) warn(w,L"Không lưu được phím tắt.");
+        }
+        InvalidateRect(w,nullptr,FALSE);
     }
 
     void select(HWND w,const std::wstring &name) {
@@ -659,20 +697,7 @@ struct SettingsDialog : Dialog {
         load(w);
     }
     bool handle(HWND w,int id,int event) override {
-        if (id==I_CLOSE) id=IDCANCEL;
-        if (id==IDOK || id==IDCANCEL) {
-            if (id==IDOK && keys()) {
-                if (toggle && toggle==restoreKey) {
-                    warn(w,L"Chọn hai phím khác nhau."); return true;
-                }
-                auto next=Preferences::read();
-                next.toggleKey=toggle; next.restoreKey=restoreKey;
-                next.escape=restoreKey!=0;
-                if (!next.saveShortcuts() || !next.save()) { warn(w,L"Không lưu được phím tắt."); return true; }
-                prefs=std::move(next);
-            }
-            EndDialog(w,id); return true;
-        }
+        if (keys() && event==EN_CHANGE) { record(w); return true; }
         if (id==I_LIST && event==LBN_SELCHANGE) {
             auto index=static_cast<size_t>(SendDlgItemMessageW(w,I_LIST,LB_GETCURSEL,0,0));
             if (index<rows.size()) select(w,rows[index].name);

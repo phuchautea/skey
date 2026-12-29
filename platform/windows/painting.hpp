@@ -122,6 +122,13 @@ inline Palette dress(HWND window,bool dark,bool glass=translucent()) {
     return p;
 }
 
+// The scale at which a design still fits the area, at most dpi.
+inline UINT fitted(UINT dpi,const RECT &area,int w,int h) {
+    while (dpi>48 && (MulDiv(w,static_cast<int>(dpi),96)>area.right-area.left ||
+                      MulDiv(h,static_cast<int>(dpi),96)>area.bottom-area.top)) --dpi;
+    return dpi;
+}
+
 inline void rounded(GraphicsPath &path,REAL x,REAL y,REAL w,REAL h,REAL r) {
     const REAL d=2*r;
     if (r<=0) {
@@ -137,8 +144,8 @@ inline void rounded(GraphicsPath &path,REAL x,REAL y,REAL w,REAL h,REAL r) {
 
 // Code points shared by Segoe Fluent Icons and Segoe MDL2 Assets.
 enum Glyph : wchar_t {
-    Keys=0xe765, Flash=0xe945, Apps=0xe8a9, Write=0xe70f, Back=0xe72b, Close=0xe8bb,
-    Minus=0xe921, Dots=0xe712, Up=0xe70e, Down=0xe70d, Next=0xe76c, Check=0xe73e,
+    Keys=0xe765, Flash=0xe945, Apps=0xe8a9, Write=0xe70f, Chord=0xeda7, Info=0xe946, Close=0xe8bb,
+    Minus=0xe921, Up=0xe70e, Down=0xe70d, Next=0xe76c, Check=0xe73e,
     Sun=0xe706, Moon=0xe708, Gear=0xe713, Shield=0xea18, Power=0xe7e8, Play=0xe768, Sync=0xe72c, Alert=0xe7ba
 };
 constexpr DWORD slideDuration=140;
@@ -163,13 +170,14 @@ struct Paint {
         g.ScaleTransform(zoom,zoom);
     }
     // A darker panel set into clearer glass, with light along the outer edge.
-    // Small popups have no room for the band and stay one piece.
-    void canvas(int w,int h,const Palette &p,int band=6) {
+    // Small popups have no room for the band and stay one piece. A sidebar
+    // sits on the clearer glass to the left of the panel.
+    void canvas(int w,int h,const Palette &p,int band=6,int side=6) {
         SolidBrush glass{Color(p.frame)};
         g.FillRectangle(&glass,-1,-1,w+2,h+2);
         if (band) {
-            box(band,band,w-2*band,h-2*band,10,p.panel);
-            edge(band,band,w-2*band,h-2*band,10,0x2effffff);
+            box(side,band,w-side-band,h-2*band,10,p.panel);
+            edge(side,band,w-side-band,h-2*band,10,0x2effffff);
         } else {
             SolidBrush panel{Color(p.panel)};
             g.FillRectangle(&panel,-1,-1,w+2,h+2);
@@ -221,6 +229,20 @@ struct Paint {
         LinearGradientBrush face(top,bottom,Color(fill),Color((fill>>24)==255?fill:low));
         g.FillPath(&face,&path);
         edge(x,y,w,h,REAL(r),fill==p.solid?0x40ffffff:p.lit);
+    }
+    void push(int w,int h,const wchar_t *label,const Palette &p,bool hot,bool enabled=true,
+              bool primary=false,bool danger=false) {
+        if (!enabled) box(0,1,w,h-3,9,p.card);
+        else raised(1,1,w-2,h-4,9,p,primary?p.solid:p.raised);
+        if (hot && enabled) box(1,1,w-2,h-4,9,primary?0x1e808080:p.hover);
+        text(label,0,0,w,h-2,14,!enabled?p.muted:primary?p.onSolid:danger && hot?p.danger:p.ink,
+             primary && enabled,StringAlignmentCenter);
+    }
+    // One choice of a shared track. Each draws the whole track around itself.
+    void segment(int index,int count,int w,int h,const wchar_t *label,const Palette &p,bool on,bool hot) {
+        box(-index*w,0,count*w,h,11,p.well);
+        if (on) raised(3,3,w-6,h-6,8,p,p.raised);
+        text(label,0,0,w,h-1,14,on || hot?p.ink:p.muted,on,StringAlignmentCenter);
     }
     void focus(int x,int y,int w,int h,int r,Ink ink) {
         GraphicsPath path;
@@ -363,9 +385,11 @@ void buffered(HDC dc,const RECT &area,float zoom,Draw draw) {
 inline void repaint(HWND window) {
     RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
     if (!IsWindowVisible(window)) return;
-    for (HWND child=GetWindow(window,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))
+    EnumChildWindows(window,[](HWND child,LPARAM) -> BOOL {
         if (GetWindowLongW(child,GWL_EXSTYLE)&WS_EX_LAYERED)
             RedrawWindow(child,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_UPDATENOW);
+        return TRUE;
+    },0);
 }
 
 // For WM_WINDOWPOSCHANGED. Showing a window doesn't paint those children, and

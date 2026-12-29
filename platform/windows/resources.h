@@ -3,6 +3,7 @@
 #define IDI_TRAY_E 102
 #define IDI_TRAY_OFF 103
 #define D_PANEL 200
+#define D_PAGE 201
 #define I_TOGGLE 210
 #define I_RESTORE 211
 #define I_DEFAULTS 212
