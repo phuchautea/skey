@@ -1864,12 +1864,12 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
             DispatchMessageW(&msg);
             continue;
         }
-        // A shortcut being recorded must not run.
-        if (app.panel && app.panel->keys() && IsChild(app.panel->wnd,msg.hwnd) &&
-            msg.message>=WM_KEYFIRST && msg.message<=WM_KEYLAST && msg.wParam!=VK_TAB) {
+        // A shortcut being recorded must not run. Untranslated, Alt + Space
+        // doesn't open the system menu either.
+        if (app.panel && app.panel->keys() && msg.message>=WM_KEYFIRST && msg.message<=WM_KEYLAST &&
+            msg.wParam!=VK_TAB && (msg.hwnd==GetDlgItem(app.panel->wnd,I_TOGGLE) ||
+                                   msg.hwnd==GetDlgItem(app.panel->wnd,I_RESTORE))) {
             modifierChord=0;
-            if (msg.message==WM_KEYDOWN && msg.wParam==VK_RETURN) SendMessageW(msg.hwnd,BM_CLICK,0,0);
-            TranslateMessage(&msg);
             DispatchMessageW(&msg);
             continue;
         }
