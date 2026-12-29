@@ -35,19 +35,20 @@ struct Palette {
     Ink solid,onSolid;         // strongest element and what sits on it
     Ink idle,knob;             // a switch that is off
     Ink amber,danger;
-    Ink field;                 // opaque, because native edits cannot blend
+    Ink field,outline,picked;  // opaque for native edits, its edge, a chosen row
     REAL corner=0;             // radius DWM cuts from the window
 };
 constexpr Palette night{0x700b0d11,0x4a0b0d11,0xff1b1c1f,0xff2a2c30,0x99ffffff,0xf5ffffff,0x9effffff,0x17ffffff,
                         0x12ffffff,0x1affffff,0x4d000000,
                         0x2effffff,0x4dffffff,0x40000000,
                         0xfff4f4f5,0xff17181b,0x33ffffff,0xe0ffffff,
-                        0xffffb545,0xffff8a7d,0xff141518};
-constexpr Palette day{0x78f6f7f9,0x42f6f7f9,0xfff0f1f4,0xffe3e5ea,0xf2ffffff,0xf0141518,0xa8141518,0x16000000,
-                      0x8cffffff,0x0f000000,0x14000000,
-                      0xf5ffffff,0xffffffff,0x26000000,
+                        0xffffb545,0xffff8a7d,0xff141518,0x00ffffff,0x2effffff};
+// White needs a denser veil than black: a thin one lets the desktop muddy it.
+constexpr Palette day{0xc8f6f7f9,0xacf0f2f6,0xfff5f6f8,0xffe7e9ed,0xf2ffffff,0xf0141518,0xa3141518,0x14000000,
+                      0xd9ffffff,0x0f000000,0x12000000,
+                      0xffffffff,0x1e000000,0x26000000,
                       0xff1d1e22,0xffffffff,0x2b000000,0xffffffff,
-                      0xffa85400,0xffb42318,0xffe7e9ee};
+                      0xffa85400,0xffb42318,0xffffffff,0x24000000,0x12000000};
 
 constexpr Ink faint(Ink ink,unsigned alpha) { return (ink&0xffffff)|alpha<<24; }
 
@@ -248,6 +249,15 @@ struct Paint {
         GraphicsPath path;
         rounded(path,x+.75f,y+.75f,w-1.5f,h-1.5f,r-.75f);
         Pen pen(Color(ink),1.5f);
+        g.DrawPath(&pen,&path);
+    }
+    // The well behind a native edit or list, lit while it has the focus.
+    void field(int x,int y,int w,int h,int r,const Palette &p,bool active) {
+        box(x,y,w,h,r,p.field);
+        if (active) { focus(x,y,w,h,r,p.muted); return; }
+        GraphicsPath path;
+        rounded(path,x+pixel/2,y+pixel/2,w-pixel,h-pixel,r-pixel/2);
+        Pen pen(Color(p.outline),pixel);
         g.DrawPath(&pen,&path);
     }
     void dot(REAL x,REAL y,REAL r,Ink ink) {

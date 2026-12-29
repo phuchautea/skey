@@ -900,10 +900,9 @@ void App::scene(Paint &c) const {
         label(available.version.empty()?L"Kiểm tra bản mới":
               (L"Đã có "+available.label()).c_str(),250);
         label(L"Trang phát hành",298);
-        c.text(L"SKey kiểm tra bản phát hành công khai trên GitHub mỗi ngày.",inset+4,352,cardWidth,30,13,p.muted);
+        c.text(L"Khi bật, SKey xem trang phát hành công khai trên GitHub mỗi ngày.",inset+4,352,cardWidth,30,13,p.muted);
     } else if (page==PreviewPage) {
-        c.box(inset,64,cardWidth,60,16,p.field);
-        if (GetFocus()==child[Sample]) c.focus(inset,64,cardWidth,60,16,p.muted);
+        c.field(inset,64,cardWidth,60,16,p,GetFocus()==child[Sample]);
         const std::wstring raw=!prefs.enabled?L"Bộ gõ đang tắt":
             !hint.empty()?L"Phím đã gõ   "+hint:
             prefs.coreMethod()==SK_TELEX?L"Ví dụ   tieengs Vieetj  →  tiếng Việt":
