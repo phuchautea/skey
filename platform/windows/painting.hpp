@@ -36,7 +36,7 @@ struct Palette {
     Ink idle,knob;             // a switch that is off
     Ink amber,danger;
     Ink field;                 // opaque, because native edits cannot blend
-    REAL corner=0;             // radius DWM cuts from the window, in pixels
+    REAL corner=0;             // radius DWM cuts from the window
 };
 constexpr Palette night{0x700b0d11,0x4a0b0d11,0xff1b1c1f,0xff2a2c30,0x99ffffff,0xf5ffffff,0x9effffff,0x17ffffff,
                         0x12ffffff,0x1affffff,0x4d000000,
@@ -116,7 +116,7 @@ inline Palette dress(HWND window,bool dark,bool glass=translucent()) {
         p.panel=p.solidPanel;
         p.frame=p.solidFrame;
     }
-    if (rounds) p.corner=8*GetDpiForWindow(window)/96.f;
+    if (rounds) p.corner=8;
     return p;
 }
 
@@ -174,7 +174,6 @@ struct Paint {
         }
         // Brightest where light enters, faint along the sides, back at the far
         // corner: a crisp line, then a wider glow for the thickness of the glass.
-        const REAL radius=p.corner*pixel;
         auto run=[&](REAL width,unsigned strength) {
             auto fade=[&](unsigned percent) {
                 return Color((p.rim>>24)*percent*strength/10000<<24|(p.rim&0xffffff));
@@ -184,7 +183,7 @@ struct Paint {
             LinearGradientBrush light(PointF(-1,-1),PointF(REAL(w+1),REAL(h+1)),colors[0],colors[4]);
             light.SetInterpolationColors(colors,stops,5);
             GraphicsPath path;
-            rounded(path,width/2,width/2,w-width,h-width,std::max(0.f,radius-width/2));
+            rounded(path,width/2,width/2,w-width,h-width,std::max(0.f,p.corner-width/2));
             Pen pen(&light,width);
             g.DrawPath(&pen,&path);
         };

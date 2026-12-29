@@ -626,6 +626,7 @@ void Flyout::position(UINT scale) {
     const LONG left=std::clamp(anchor.x-w/2,work.left+margin,work.right-margin-w);
     const LONG top=std::clamp(anchor.y-margin-h,work.top+margin,work.bottom-margin-h);
     SetWindowPos(wnd,HWND_TOPMOST,left,top,w,h,SWP_NOACTIVATE);
+    InvalidateRect(wnd,nullptr,FALSE);
 }
 
 void App::openFlyout() {
@@ -652,7 +653,6 @@ void App::openFlyout() {
     } else SetWindowPos(fly.wnd,nullptr,fly.anchor.x,fly.anchor.y,1,1,SWP_NOZORDER|SWP_NOACTIVATE);
     fly.position(GetDpiForWindow(fly.wnd));
     dress(fly.wnd,dark);
-    InvalidateRect(fly.wnd,nullptr,FALSE);
     if (!testing) {
         ShowWindow(fly.wnd,SW_SHOW);
         SetForegroundWindow(fly.wnd);
