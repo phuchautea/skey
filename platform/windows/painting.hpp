@@ -3,6 +3,7 @@
 #include <dwmapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
+#include <dwrite_1.h>
 #include <algorithm>
 #include <iterator>
 #include <string>
@@ -150,15 +151,145 @@ enum Glyph : wchar_t {
 };
 constexpr DWORD slideDuration=140;
 
+// GDI+ rounds each stem to whole pixels, which makes a capital twice as heavy
+// as the letters after it. DirectWrite shades stems evenly, as the shell does.
+// It has no notion of a translucent target, so it only supplies the coverage.
+class Writer final : IDWriteTextRenderer {
+    IDWriteFactory *factory=nullptr;
+    IDWriteBitmapRenderTarget *sheet=nullptr;
+    IDWriteRenderingParams *smooth=nullptr;
+    bool modern=false,fluent=false;
+    COLORREF ink=0;
+
+    Writer() {
+        const HMODULE module=LoadLibraryExW(L"dwrite.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+        const auto create=module?reinterpret_cast<decltype(&DWriteCreateFactory)>(reinterpret_cast<void *>(
+            GetProcAddress(module,"DWriteCreateFactory"))):nullptr;
+        if (!create || FAILED(create(DWRITE_FACTORY_TYPE_SHARED,__uuidof(IDWriteFactory),
+                                     reinterpret_cast<IUnknown **>(&factory)))) return;
+        IDWriteFontCollection *fonts=nullptr;
+        if (SUCCEEDED(factory->GetSystemFontCollection(&fonts))) {
+            auto has=[&](const wchar_t *family) {
+                UINT32 index=0;
+                BOOL found=FALSE;
+                return SUCCEEDED(fonts->FindFamilyName(family,&index,&found)) && found;
+            };
+            modern=has(L"Segoe UI Variable Text");
+            fluent=has(L"Segoe Fluent Icons");
+            fonts->Release();
+        }
+        IDWriteRenderingParams *system=nullptr;
+        if (SUCCEEDED(factory->CreateRenderingParams(&system))) {
+            factory->CreateCustomRenderingParams(system->GetGamma(),system->GetEnhancedContrast(),0,
+                DWRITE_PIXEL_GEOMETRY_FLAT,DWRITE_RENDERING_MODE_CLEARTYPE_NATURAL_SYMMETRIC,&smooth);
+            system->Release();
+        }
+        IDWriteGdiInterop *interop=nullptr;
+        if (FAILED(factory->GetGdiInterop(&interop))) return;
+        IDWriteBitmapRenderTarget1 *grey=nullptr;
+        if (SUCCEEDED(interop->CreateBitmapRenderTarget(nullptr,1,1,&sheet)) &&
+            SUCCEEDED(sheet->QueryInterface(__uuidof(IDWriteBitmapRenderTarget1),reinterpret_cast<void **>(&grey)))) {
+            sheet->SetPixelsPerDip(1);
+            grey->SetTextAntialiasMode(DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            grey->Release();
+        }
+        interop->Release();
+    }
+
+    // The renderer lives as long as the process.
+    ULONG STDMETHODCALLTYPE AddRef() override { return 1; }
+    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void **out) override {
+        const bool known=id==__uuidof(IUnknown) || id==__uuidof(IDWritePixelSnapping) ||
+                         id==__uuidof(IDWriteTextRenderer);
+        *out=known?static_cast<IDWriteTextRenderer *>(this):nullptr;
+        return known?S_OK:E_NOINTERFACE;
+    }
+    HRESULT STDMETHODCALLTYPE IsPixelSnappingDisabled(void *,BOOL *off) override { *off=FALSE; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetCurrentTransform(void *,DWRITE_MATRIX *m) override { *m={1,0,0,1,0,0}; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetPixelsPerDip(void *,FLOAT *ratio) override { *ratio=1; return S_OK; }
+    HRESULT STDMETHODCALLTYPE DrawGlyphRun(void *,FLOAT x,FLOAT y,DWRITE_MEASURING_MODE mode,const DWRITE_GLYPH_RUN *run,
+                                           const DWRITE_GLYPH_RUN_DESCRIPTION *,IUnknown *) override {
+        return sheet->DrawGlyphRun(x,y,mode,run,smooth,ink,nullptr);
+    }
+    HRESULT STDMETHODCALLTYPE DrawUnderline(void *,FLOAT,FLOAT,const DWRITE_UNDERLINE *,IUnknown *) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE DrawStrikethrough(void *,FLOAT,FLOAT,const DWRITE_STRIKETHROUGH *,IUnknown *) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE DrawInlineObject(void *context,FLOAT x,FLOAT y,IDWriteInlineObject *sign,BOOL sideways,
+                                               BOOL rtl,IUnknown *effect) override {
+        return sign->Draw(context,this,x,y,sideways,rtl,effect); // the ellipsis
+    }
+
+public:
+    enum Face { Regular, Strong, Icon };
+    static Writer &get() { static Writer writer; return writer; }
+    bool ready() const { return sheet && smooth; }
+
+    // Null on failure, released by the caller.
+    IDWriteTextLayout *layout(const wchar_t *s,Face face,int size,float zoom,float w,float h,
+                              DWRITE_TEXT_ALIGNMENT align,bool wrap) const {
+        const wchar_t *family=face==Icon?(fluent?L"Segoe Fluent Icons":L"Segoe MDL2 Assets"):
+                              !modern?L"Segoe UI":size<17?L"Segoe UI Variable Text":L"Segoe UI Variable Display";
+        IDWriteTextFormat *format=nullptr;
+        IDWriteTextLayout *text=nullptr;
+        if (FAILED(factory->CreateTextFormat(family,nullptr,face==Strong?DWRITE_FONT_WEIGHT_SEMI_BOLD:DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,static_cast<float>(size)*zoom,L"vi-VN",&format))) return nullptr;
+        format->SetTextAlignment(align);
+        format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        format->SetWordWrapping(wrap?DWRITE_WORD_WRAPPING_WRAP:DWRITE_WORD_WRAPPING_NO_WRAP);
+        IDWriteInlineObject *sign=nullptr;
+        if (SUCCEEDED(factory->CreateEllipsisTrimmingSign(format,&sign))) {
+            const DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER,0,0};
+            format->SetTrimming(&trimming,sign);
+            sign->Release();
+        }
+        factory->CreateTextLayout(s,static_cast<UINT32>(lstrlenW(s)),format,w,h,&text);
+        format->Release();
+        return text;
+    }
+    // Draw onto device pixels. area is the part of the target worth painting.
+    void draw(Graphics &g,IDWriteTextLayout *text,float x,float y,const Rect &area,Ink colour) {
+        const SIZE need{area.Width,area.Height};
+        SIZE have{};
+        sheet->GetSize(&have);
+        if ((have.cx<need.cx || have.cy<need.cy) &&
+            FAILED(sheet->Resize(static_cast<UINT32>(std::max(have.cx,need.cx)),static_cast<UINT32>(std::max(have.cy,need.cy))))) return;
+        // The gamma of text depends on its colour, so keep dark ink dark.
+        const bool dark=((colour>>16)&255)+((colour>>8)&255)+(colour&255)<384;
+        ink=dark?RGB(0,0,0):RGB(255,255,255);
+        const HDC dc=sheet->GetMemoryDC();
+        PatBlt(dc,0,0,need.cx,need.cy,dark?WHITENESS:BLACKNESS);
+        text->Draw(nullptr,this,x-static_cast<float>(area.X),y-static_cast<float>(area.Y));
+        GdiFlush();
+        DIBSECTION dib{};
+        if (!GetObjectW(GetCurrentObject(dc,OBJ_BITMAP),sizeof(dib),&dib)) return;
+        auto *bits=static_cast<BYTE *>(dib.dsBm.bmBits);
+        for (int row=0;row<need.cy;++row) {
+            auto *pixel=reinterpret_cast<DWORD *>(bits+row*dib.dsBm.bmWidthBytes);
+            for (int col=0;col<need.cx;++col) {
+                const DWORD cover=dark?255-(pixel[col]&255):pixel[col]&255;
+                const DWORD alpha=(cover*(colour>>24)+127)/255;
+                auto channel=[&](int shift) { return (((colour>>shift)&255)*alpha+127)/255<<shift; };
+                pixel[col]=alpha<<24|channel(16)|channel(8)|channel(0);
+            }
+        }
+        Bitmap layer(need.cx,need.cy,dib.dsBm.bmWidthBytes,PixelFormat32bppPARGB,bits);
+        const auto saved=g.Save();
+        g.ResetTransform();
+        g.SetInterpolationMode(InterpolationModeNearestNeighbor);
+        g.DrawImage(&layer,area);
+        g.Restore(saved);
+    }
+};
+
 struct Paint {
     Graphics g;
     const REAL zoom,pixel;
-    explicit Paint(Image &target,float scale) : g(&target), zoom(scale), pixel(1.f/scale) {
+    const Rect bounds;
+    explicit Paint(Image &target,float scale) : g(&target), zoom(scale), pixel(1.f/scale),
+        bounds(0,0,static_cast<INT>(target.GetWidth()),static_cast<INT>(target.GetHeight())) {
         g.SetPixelOffsetMode(PixelOffsetModeHalf);
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
-        // ClearType needs an opaque destination.
-        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
         g.SetPageUnit(UnitPixel);
         origin(0,0);
     }
@@ -255,48 +386,23 @@ struct Paint {
         g.FillEllipse(&b,x-r,y-r,2*r,2*r);
     }
     void symbol(Glyph glyph,int cx,int cy,int size,Ink ink) {
-        FontFamily fluent(L"Segoe Fluent Icons"),classic(L"Segoe MDL2 Assets");
-        Font font(fluent.IsAvailable()?&fluent:&classic,REAL(size),FontStyleRegular,UnitPixel);
-        StringFormat fmt(StringFormat::GenericTypographic());
-        fmt.SetAlignment(StringAlignmentCenter);
-        fmt.SetLineAlignment(StringAlignmentCenter);
-        SolidBrush b{Color(ink)};
-        const wchar_t code=glyph;
-        g.SetTextRenderingHint(TextRenderingHintAntiAlias);
-        g.DrawString(&code,1,&font,PointF(REAL(cx),REAL(cy)),&fmt,&b);
-        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-    }
-    template<class Use>
-    static void typeface(int size,bool heavy,Use use) {
-        const wchar_t *modern=size<17?(heavy?L"Segoe UI Variable Text Semibold":L"Segoe UI Variable Text"):
-                                      (heavy?L"Segoe UI Variable Display Semib":L"Segoe UI Variable Display");
-        FontFamily variable(modern),classic(heavy?L"Segoe UI Semibold":L"Segoe UI");
-        const FontFamily *family=variable.IsAvailable()?&variable:classic.IsAvailable()?&classic:
-                                 FontFamily::GenericSansSerif();
-        Font font(family,REAL(size),FontStyleRegular,UnitPixel);
-        use(font);
+        const wchar_t code[]={glyph,0};
+        write(code,Writer::Icon,cx-size,cy-size,2*size,2*size,size,ink,StringAlignmentCenter,false);
     }
     void text(const wchar_t *s,int x,int y,int w,int h,int size,Ink ink,bool heavy=false,
               StringAlignment align=StringAlignmentNear,bool wrap=false) {
-        typeface(size,heavy,[&](Font &font) {
-            StringFormat fmt(StringFormat::GenericTypographic());
-            fmt.SetAlignment(align);
-            fmt.SetLineAlignment(StringAlignmentCenter);
-            fmt.SetFormatFlags(wrap?0:StringFormatFlagsNoWrap);
-            fmt.SetTrimming(StringTrimmingEllipsisCharacter);
-            SolidBrush b{Color(ink)};
-            g.DrawString(s,-1,&font,RectF(REAL(x),REAL(y),REAL(w),REAL(h)),&fmt,&b);
-        });
+        write(s,heavy?Writer::Strong:Writer::Regular,x,y,w,h,size,ink,align,wrap);
     }
     // Size in design units, rounded up. A zero width measures a single line.
     SIZE measure(const wchar_t *s,int size,bool heavy=false,int wrap=0) {
-        RectF box;
-        typeface(size,heavy,[&](Font &font) {
-            StringFormat fmt(StringFormat::GenericTypographic());
-            fmt.SetFormatFlags(wrap?0:StringFormatFlagsNoWrap);
-            g.MeasureString(s,-1,&font,RectF(0,0,wrap?REAL(wrap):4096.f,4096.f),&fmt,&box);
-        });
-        return {static_cast<LONG>(box.Width+1),static_cast<LONG>(box.Height+1)};
+        auto &writer=Writer::get();
+        auto *layout=writer.ready()?writer.layout(s,heavy?Writer::Strong:Writer::Regular,size,1,wrap?REAL(wrap):4096.f,4096.f,
+                                                  DWRITE_TEXT_ALIGNMENT_LEADING,wrap!=0):nullptr;
+        if (!layout) return {};
+        DWRITE_TEXT_METRICS box{};
+        layout->GetMetrics(&box);
+        layout->Release();
+        return {static_cast<LONG>(box.widthIncludingTrailingWhitespace+1),static_cast<LONG>(box.height+1)};
     }
     void toggle(int x,int y,const Palette &p,bool on,bool hot,DWORD elapsed=slideDuration) {
         box(x,y,40,22,11,on?p.solid:p.idle);
@@ -344,6 +450,25 @@ struct Paint {
         edge(x,y,size,size,size*3.62f/grid,0x80ffffff);
     }
 private:
+    void write(const wchar_t *s,Writer::Face face,int x,int y,int w,int h,int size,Ink ink,StringAlignment align,bool wrap) {
+        Matrix place;
+        REAL m[6]{};
+        g.GetTransform(&place);
+        place.GetElements(m);
+        const REAL left=m[4]+REAL(x)*zoom,top=m[5]+REAL(y)*zoom;
+        // Marks and overhangs may leave the box a little.
+        const int slack=static_cast<int>(REAL(size)*zoom/2)+1;
+        Rect area(static_cast<INT>(left)-slack,static_cast<INT>(top)-slack,static_cast<INT>(REAL(w)*zoom)+2*slack,
+                  static_cast<INT>(REAL(h)*zoom)+2*slack);
+        auto &writer=Writer::get();
+        if (!area.Intersect(bounds) || !writer.ready()) return;
+        auto *layout=writer.layout(s,face,size,zoom,REAL(w)*zoom,REAL(h)*zoom,
+            align==StringAlignmentNear?DWRITE_TEXT_ALIGNMENT_LEADING:
+            align==StringAlignmentFar?DWRITE_TEXT_ALIGNMENT_TRAILING:DWRITE_TEXT_ALIGNMENT_CENTER,wrap);
+        if (!layout) return;
+        writer.draw(g,layout,left,top,area,ink);
+        layout->Release();
+    }
     // One device pixel of light that fades towards the bottom.
     void edge(int x,int y,int w,int h,REAL r,Ink lit) {
         GraphicsPath path;
