@@ -350,9 +350,12 @@ inline void repaint(HWND window) {
             RedrawWindow(child,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_UPDATENOW);
 }
 
-// For WM_WINDOWPOSCHANGED: showing a window doesn't paint those children either.
+// For WM_WINDOWPOSCHANGED. Showing a window doesn't paint those children, and
+// DWM keeps the acrylic solid until the frame has been active once.
 inline void revealed(HWND window,LPARAM change) {
-    if (reinterpret_cast<const WINDOWPOS *>(change)->flags&SWP_SHOWWINDOW) repaint(window);
+    if (!(reinterpret_cast<const WINDOWPOS *>(change)->flags&SWP_SHOWWINDOW)) return;
+    SendMessageW(window,WM_NCACTIVATE,TRUE,0);
+    repaint(window);
 }
 
 // Paint a child as its parent's pixels plus its own face.

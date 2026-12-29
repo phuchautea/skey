@@ -705,6 +705,7 @@ LRESULT CALLBACK App::flyoutProc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
     if (!a) return DefWindowProcW(wnd,msg,w,l);
     auto &f=a->fly;
     switch (msg) {
+    case WM_WINDOWPOSCHANGED: revealed(wnd,l); break;
     case WM_NCCALCSIZE: return 0;
     case WM_NCACTIVATE: return DefWindowProcW(wnd,msg,TRUE,l); // keep the live material
     case WM_ERASEBKGND: return 1;

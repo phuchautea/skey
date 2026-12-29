@@ -99,10 +99,7 @@ class Menu {
         DwmSetWindowAttribute(next.wnd,3,&still,sizeof(still)); // no window transition
         p=dress(next.wnd,dark);
         levels.push_back(std::move(next));
-        if (visible) {
-            ShowWindow(levels.back().wnd,SW_SHOWNOACTIVATE);
-            SendMessageW(levels.back().wnd,WM_NCACTIVATE,TRUE,0);
-        }
+        if (visible) ShowWindow(levels.back().wnd,SW_SHOWNOACTIVATE);
         return true;
     }
     void trim(size_t count) {
@@ -231,6 +228,7 @@ class Menu {
         switch (msg) {
         case WM_NCCALCSIZE: return 0;
         case WM_NCACTIVATE: return DefWindowProcW(wnd,msg,TRUE,l); // keep the live material
+        case WM_WINDOWPOSCHANGED: revealed(wnd,l); break;
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_ERASEBKGND: return 1;
         case WM_CAPTURECHANGED:
@@ -246,8 +244,9 @@ class Menu {
             if (msg==WM_PAINT) EndPaint(wnd,&ps);
             return 0;
         }
-        default: return DefWindowProcW(wnd,msg,w,l);
+        default: break;
         }
+        return DefWindowProcW(wnd,msg,w,l);
     }
     // The owner losing activation is the only sign of a click in another app.
     static LRESULT CALLBACK watch(HWND wnd,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data) {
