@@ -16,7 +16,10 @@
 ### Cần thử trên máy thật trước khi phát hành
 
 1. Windows 10/11: cài, nâng cấp và gỡ gói. Chọn **TSF Native IME**, kiểm tra `skey_tsf.dll`, `ITfTextInputProcessorEx` và các nhóm tính năng TSF. Chuyển sang **Universal Hook Mode** (`WH_KEYBOARD_LL` + `SendInput`), kiểm tra không xử lý kép, kể cả khi đổi ứng dụng và thoát `SKey.exe`. Thử ứng dụng desktop 64/32-bit, Store và cửa sổ khác mức quyền.
-2. macOS: cài gói, mở `/Applications/SKey.app`, dùng ABC. Cấp Accessibility sau khi mở và kiểm tra gõ ngay, biểu tượng V/E khi đổi ứng dụng, khởi động cùng hệ thống và phím tắt chỉ có phím bổ trợ. Thử thanh địa chỉ Chrome/Safari có gợi ý, VS Code, Spotlight và Terminal. Kiểm tra dấu phân cách không lặp, không còn ký tự đệm, không gạch chân.
+2. macOS: cài gói, mở `/Applications/SKey.app`, dùng ABC.
+   - Khi chưa có quyền, bấm **Cấp quyền Accessibility…** từ thanh menu. Kiểm tra đúng danh sách quyền trong Cài đặt hệ thống, kéo biểu tượng từ hướng dẫn vào danh sách và xác nhận Cài đặt hệ thống vẫn giữ tiêu điểm.
+   - Từ chối cấp quyền, đóng hướng dẫn, chuyển sang trang khác rồi bấm lại từ **Chung**. Kiểm tra đúng trang và chỉ một cửa sổ hướng dẫn ở cả giao diện sáng và tối. Nếu SKey đã có trong danh sách, bật công tắc mà không kéo lại. Xác nhận hướng dẫn tự đóng và gõ được `tieengs` → `tiếng` bằng Telex mà không mở lại SKey.
+   - Kiểm tra biểu tượng V/E khi đổi ứng dụng, khởi động cùng hệ thống và phím tắt chỉ có phím bổ trợ. Thử thanh địa chỉ Chrome/Safari có gợi ý, VS Code, Spotlight và Terminal. Kiểm tra dấu phân cách không lặp, không còn ký tự đệm, không gạch chân.
 3. Trên cả hai nền tảng: thử thay vùng chọn cạnh emoji, di chuyển con trỏ giữa từ, đổi ô nhập, từ chối ghi, hoàn tác, Backspace và hai lần Escape. Thử trường bảo mật với dữ liệu giả. Xác nhận gõ tắt không sửa nhầm tiền tố cũ.
 
 ## Số liệu lịch sử

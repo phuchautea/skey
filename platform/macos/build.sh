@@ -41,7 +41,7 @@ for arch in arm64 x86_64; do
     common=("$src"/{Preferences,MacroFile,AppQuirks,HookEngine,ReleaseTag,Updater}.swift
             "${objects[@]}" -framework AppKit -framework CryptoKit)
     "${swiftc[@]}" -parse-as-library "${common[@]}" "$src/Smoke.swift" -o "$dir/smoke"
-    "${swiftc[@]}" -parse-as-library "${common[@]}" "$src"/{main,PopoverView,Window,Settings,Panels}.swift \
+    "${swiftc[@]}" -parse-as-library "${common[@]}" "$src"/{main,PopoverView,Window,Settings,Panels,AccessibilityGuide}.swift \
         -framework ApplicationServices -framework CoreGraphics -framework SwiftUI \
         -framework ServiceManagement -o "$dir/SKey"
 done

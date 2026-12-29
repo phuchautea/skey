@@ -11,7 +11,9 @@ With Xcode 15 or later and Python 3, from the repository root:
 
 The build links the C sources into a universal arm64/x86_64 executable and runs the native slice of the headless Swift smoke suite. It signs the local build ad hoc. The installer puts only SKey.app in Applications. Quit any running copy before upgrading, then open /Applications/SKey.app. Do not run a development copy at the same time.
 
-Click the menu icon → **Cấp quyền Accessibility…** and approve SKey in System Settings → Privacy & Security → Accessibility. While waiting, SKey checks trust every 1.5 seconds. Rebuilding an ad hoc app may require granting permission again. **Chung** controls launch at login. To uninstall, disable launch at login, quit SKey and remove the app and its Accessibility permission.
+Click **Cấp quyền Accessibility…** in the menu or **Chung**. SKey opens System Settings → Privacy & Security → Accessibility (called **Device Control and Data Access** on macOS 27). If SKey is missing, drag its icon from the guide into the list. Turn on SKey and confirm with macOS. SKey checks trust every 1.5 seconds, closes the guide and starts typing without a relaunch.
+
+Rebuilding an ad hoc app may require granting permission again. **Chung** controls launch at login. To uninstall, disable launch at login, quit SKey and remove the app and its Accessibility permission.
 
 ## Use
 
