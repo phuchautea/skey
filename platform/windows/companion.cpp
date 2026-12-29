@@ -413,7 +413,8 @@ struct App {
         r.h=rowHeight;
         return r;
     }
-    int switchRows() const { return (AdminSwitch-SpellingSwitch+offered(InitialsSwitch)+offered(ResumeSwitch))/2; }
+    int switchCount() const { return AdminSwitch-SpellingSwitch-1+offered(InitialsSwitch)+offered(ResumeSwitch); }
+    int switchRows() const { return (switchCount()+1)/2; }
     void settle() {
         for (int i=0;i<Count;++i) {
             const auto r=at(i);
@@ -998,7 +999,7 @@ void App::scene(Paint &c) const {
         label(L"Đặt dấu",rowsTop+2*rowHeight,rowHeight);
         const int rows=switchRows();
         c.box(inset,switchTop,cardWidth,rows*rowHeight,16,p.card);
-        for (int i=1;i<rows;++i) for (int col:{0,1})
+        for (int i=1;i<rows;++i) for (int col:{0,1}) if (col*rows+i<switchCount())
             c.divider(inset+16+col*column,switchTop+i*rowHeight,column-32,p.line);
     } else if (page==AboutPage) {
         c.box(inset,64,cardWidth,136,16,p.card);
