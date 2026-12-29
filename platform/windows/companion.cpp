@@ -1135,7 +1135,13 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         if (w==WTS_SESSION_UNLOCK) a->recoverHook();
         return 0;
     case Tray::message:
-        if (!a->testing && IsWindowEnabled(wnd)) {
+        if (!a->testing && !IsWindowEnabled(wnd)) {
+            // The open question may have appeared behind other applications.
+            // It has no taskbar button, so any click on the icon brings it back.
+            if (l==WM_LBUTTONUP || l==WM_RBUTTONUP || l==WM_CONTEXTMENU || l==NIN_SELECT ||
+                l==NIN_KEYSELECT || l==NIN_BALLOONUSERCLICK)
+                SetForegroundWindow(GetLastActivePopup(wnd));
+        } else if (!a->testing) {
             if (l==NIN_BALLOONUSERCLICK && !a->available.version.empty()) {
                 a->dismissFlyout();
                 a->click(InstallUpdate);
