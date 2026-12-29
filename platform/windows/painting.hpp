@@ -246,8 +246,8 @@ public:
         format->Release();
         return text;
     }
-    // Draw onto device pixels. area is the part of the target worth painting.
-    void draw(Graphics &g,IDWriteTextLayout *text,float x,float y,const Rect &area,Ink colour) {
+    // Blend into the premultiplied target. area is the part worth painting.
+    void draw(Bitmap &target,IDWriteTextLayout *text,float x,float y,const Rect &area,Ink colour) {
         const SIZE need{area.Width,area.Height};
         SIZE have{};
         sheet->GetSize(&have);
@@ -262,31 +262,30 @@ public:
         GdiFlush();
         DIBSECTION dib{};
         if (!GetObjectW(GetCurrentObject(dc,OBJ_BITMAP),sizeof(dib),&dib)) return;
-        auto *bits=static_cast<BYTE *>(dib.dsBm.bmBits);
+        BitmapData onto;
+        if (target.LockBits(&area,ImageLockModeRead|ImageLockModeWrite,PixelFormat32bppPARGB,&onto)!=Ok) return;
         for (int row=0;row<need.cy;++row) {
-            auto *pixel=reinterpret_cast<DWORD *>(bits+row*dib.dsBm.bmWidthBytes);
+            const auto *cover=reinterpret_cast<const DWORD *>(static_cast<BYTE *>(dib.dsBm.bmBits)+row*dib.dsBm.bmWidthBytes);
+            auto *pixel=reinterpret_cast<DWORD *>(static_cast<BYTE *>(onto.Scan0)+row*onto.Stride);
             for (int col=0;col<need.cx;++col) {
-                const DWORD cover=dark?255-(pixel[col]&255):pixel[col]&255;
-                const DWORD alpha=(cover*(colour>>24)+127)/255;
-                auto channel=[&](int shift) { return (((colour>>shift)&255)*alpha+127)/255<<shift; };
-                pixel[col]=alpha<<24|channel(16)|channel(8)|channel(0);
+                const DWORD shade=dark?255-(cover[col]&255):cover[col]&255;
+                if (!shade) continue;
+                const DWORD alpha=(shade*(colour>>24)+127)/255;
+                auto mix=[&](int shift,DWORD source) {
+                    return (source*alpha+((pixel[col]>>shift)&255)*(255-alpha)+127)/255<<shift;
+                };
+                pixel[col]=mix(24,255)|mix(16,(colour>>16)&255)|mix(8,(colour>>8)&255)|mix(0,colour&255);
             }
         }
-        Bitmap layer(need.cx,need.cy,dib.dsBm.bmWidthBytes,PixelFormat32bppPARGB,bits);
-        const auto saved=g.Save();
-        g.ResetTransform();
-        g.SetInterpolationMode(InterpolationModeNearestNeighbor);
-        g.DrawImage(&layer,area);
-        g.Restore(saved);
+        target.UnlockBits(&onto);
     }
 };
 
 struct Paint {
     Graphics g;
+    Bitmap &target;
     const REAL zoom,pixel;
-    const Rect bounds;
-    explicit Paint(Image &target,float scale) : g(&target), zoom(scale), pixel(1.f/scale),
-        bounds(0,0,static_cast<INT>(target.GetWidth()),static_cast<INT>(target.GetHeight())) {
+    explicit Paint(Bitmap &image,float scale) : g(&image), target(image), zoom(scale), pixel(1.f/scale) {
         g.SetPixelOffsetMode(PixelOffsetModeHalf);
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
@@ -461,12 +460,14 @@ private:
         Rect area(static_cast<INT>(left)-slack,static_cast<INT>(top)-slack,static_cast<INT>(REAL(w)*zoom)+2*slack,
                   static_cast<INT>(REAL(h)*zoom)+2*slack);
         auto &writer=Writer::get();
-        if (!area.Intersect(bounds) || !writer.ready()) return;
+        const Rect whole(0,0,static_cast<INT>(target.GetWidth()),static_cast<INT>(target.GetHeight()));
+        if (!area.Intersect(whole) || !writer.ready()) return;
         auto *layout=writer.layout(s,face,size,zoom,REAL(w)*zoom,REAL(h)*zoom,
             align==StringAlignmentNear?DWRITE_TEXT_ALIGNMENT_LEADING:
             align==StringAlignmentFar?DWRITE_TEXT_ALIGNMENT_TRAILING:DWRITE_TEXT_ALIGNMENT_CENTER,wrap);
         if (!layout) return;
-        writer.draw(g,layout,left,top,area,ink);
+        g.Flush(FlushIntentionSync);
+        writer.draw(target,layout,left,top,area,ink);
         layout->Release();
     }
     // One device pixel of light that fades towards the bottom.
