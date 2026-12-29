@@ -232,8 +232,8 @@ static void settingsFormats() {
     CHECK(game(L"example.exe",L"c:\\steamapps\\common\\example\\example.exe"));
     CHECK(game(L"z-win64-shipping.exe",{}));
     CHECK(!game(L"code.exe",L"c:\\steamapps\\common\\example\\example.exe"));
-    CHECK(versionStatus("v0.6.0")==UpdateStatus::NewVersion);
-    CHECK(versionStatus("0.5.2")==UpdateStatus::Current);
+    CHECK(versionStatus("v0.7.0")==UpdateStatus::NewVersion);
+    CHECK(versionStatus("0.6.0")==UpdateStatus::Current);
     CHECK(versionStatus("0.4.20")==UpdateStatus::Current);
     CHECK(versionStatus("0.5.1-dev")==UpdateStatus::Unavailable);
     CHECK(versionStatus("")==UpdateStatus::Unavailable);

@@ -14,7 +14,7 @@
 namespace {
 using namespace ui;
 using namespace sk_win;
-constexpr wchar_t version[]=L"0.5.2";
+constexpr wchar_t version[]=L"0.6.0";
 // The sidebar ends at side, pages start below strip and cards at inset.
 constexpr int width=794,height=560,side=216,strip=60;
 constexpr int inset=side+20,cardWidth=width-20-inset;
@@ -1708,7 +1708,7 @@ bool App::checkFlyout() {
             activateItem(hook);
             // An update lights its row and marks the settings button.
             if (pixel(shot,64,451)==p.amber) return false;
-            available.version="0.6.0";
+            available.version="0.7.0";
             const Shot offer(fly.wnd);
             available={};
             if (pixel(offer,246,409)==pixel(shot,246,409) || pixel(offer,64,451)!=p.amber) return false;
@@ -1841,7 +1841,7 @@ bool App::checkWindow() {
     if (!prefs.autoUpdate) return false;
     click(AutoUpdate);
     if (prefs.autoUpdate) return false;
-    available.version="0.6.0";
+    available.version="0.7.0";
     updateIndicators();
     if (hit(640,30)!=HTCLIENT || layout[UpdateButton].command!=InstallUpdate) return false;
     available={};
@@ -1930,9 +1930,9 @@ bool App::checkWindow() {
     if (sample.enabled || !sample.excluded) return false;
     if (!validChord(Preferences::defaultToggle) || validChord('A') ||
         !validChord(MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_SHIFT))) return false;
-    if (versionStatus("v0.6.0")!=UpdateStatus::NewVersion ||
-        versionStatus("v0.5.2")!=UpdateStatus::Current ||
-        versionStatus("v0.6.0-rc")!=UpdateStatus::Unavailable) return false;
+    if (versionStatus("v0.7.0")!=UpdateStatus::NewVersion ||
+        versionStatus("v0.6.0")!=UpdateStatus::Current ||
+        versionStatus("v0.7.0-rc")!=UpdateStatus::Unavailable) return false;
     auto trayIcon=[&](Rule rule,WORD expected) {
         sample.apply(rule,false);
         HICON icon=Tray::icon(sample);
@@ -1969,7 +1969,7 @@ bool App::checkWindow() {
                 if (page!=next || !selected(next) || !checkSurfaces()) return false;
             }
             // An update adds a button to every page and an action to the last.
-            available.version="0.6.0";
+            available.version="0.7.0";
             updateIndicators();
             if (!checkSurfaces()) return false;
             available={};

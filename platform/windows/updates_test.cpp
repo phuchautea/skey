@@ -29,17 +29,17 @@ int main(int argc,char **argv) {
         CHECK(!release(base,"../"+file).installable());
         CHECK(!release(base,"SKey-1.0.0-Windows-x64.exe").installable());
         CHECK(!release(base,file,"134217729").installable());
-        auto tag=std::string(R"({"tag_name":"v0.6.0"})");
+        auto tag=std::string(R"({"tag_name":"v0.7.0"})");
         tag.resize(metadata_limit,' ');
         CHECK(parseRelease(tag).status==UpdateStatus::NewVersion);
         CHECK(parseRelease(tag+" ").status==UpdateStatus::Unavailable);
         CHECK(parseRelease(R"({"tag_name":"v1.2.3","draft":true})").status==UpdateStatus::Unavailable);
         CHECK(parseRelease(R"({"tag_name":"v0.06.0"})").status==UpdateStatus::Unavailable);
         CHECK(parseRelease(R"({"tag_name":"v0.4.20"})").status==UpdateStatus::Current);
-        CHECK(parseRelease(R"({"tag_name":"v0.5.2"})").status==UpdateStatus::Current);
-        CHECK(parseRelease(R"({"tag_name":"v0.6.0"})").status==UpdateStatus::NewVersion);
-        CHECK(parseRelease(R"({"tag_name":"v0.6.0","prerelease":true})").status==UpdateStatus::Unavailable);
-        CHECK(parseRelease(R"({"tag_name":"v0.6.0-rc"})").status==UpdateStatus::Unavailable);
+        CHECK(parseRelease(R"({"tag_name":"v0.6.0"})").status==UpdateStatus::Current);
+        CHECK(parseRelease(R"({"tag_name":"v0.7.0"})").status==UpdateStatus::NewVersion);
+        CHECK(parseRelease(R"({"tag_name":"v0.7.0","prerelease":true})").status==UpdateStatus::Unavailable);
+        CHECK(parseRelease(R"({"tag_name":"v0.7.0-rc"})").status==UpdateStatus::Unavailable);
         CHECK(parseRelease(R"({"message":"Not Found"})").status==UpdateStatus::Unavailable);
     } else if (test=="child") {
         const auto header=std::string("NEW\t0.10.1\tv0.10.1\t");
