@@ -23,7 +23,7 @@ SetCompressor /SOLID lzma
 ShowInstDetails show
 !define MUI_ICON "..\platform\shared\SKey.ico"
 !define MUI_WELCOMEPAGE_TITLE "SKey ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Cài hoặc cập nhật bộ gõ tiếng Việt cho Windows x64. Hãy chuyển sang bàn phím khác, thoát SKey từ khay hệ thống và đóng ứng dụng đang dùng bộ gõ trước khi tiếp tục."
+!define MUI_WELCOMEPAGE_TEXT "Cài đặt hoặc cập nhật SKey ${VERSION} cho Windows x64. Bộ cài sẽ tự đóng bản cũ và mở lại SKey ngay khi xong, không cần khởi động lại máy."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TEXT "SKey sẽ tự mở sau khi cài đặt. Dùng biểu tượng V/E trong khay hệ thống để chỉnh cài đặt. Nếu dùng IME, hãy đăng nhập lại và thêm SKey vào danh sách bàn phím tiếng Việt của Windows."
@@ -57,6 +57,11 @@ Section "Install"
     Abort
   ${EndIf}
   SetOutPath "$INSTDIR"
+  ; Close any running SKey companion so the old binary can be deleted immediately.
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM SKey.exe'
+  ; Clean up any old backup files from previous upgrades.
+  Delete "$INSTDIR\SKey.prev.*"
+  Delete "$INSTDIR\tsf.prev.*"
   ; Stage both files before touching an existing installation.
   File /oname=SKey.next "${BIN}\SKey.exe"
   File /oname=tsf.next "${BIN}\skey_tsf.dll"
@@ -88,6 +93,8 @@ Section "Install"
   installed:
   Delete /REBOOTOK "$INSTDIR\SKey.prev.$2"
   Delete /REBOOTOK "$INSTDIR\tsf.prev.$2"
+  ; Never force a Windows reboot dialog just to clean up an old backup file.
+  SetRebootFlag false
   ClearErrors
   CreateShortcut "$SMPROGRAMS\SKey.lnk" "$INSTDIR\SKey.exe"
   WriteRegStr HKLM "${ARP}" "DisplayName" "SKey"

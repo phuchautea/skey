@@ -12,9 +12,17 @@
 
 - **Siêu nhẹ & không cấp phát heap:** lõi C11 ([`include/skey.h`](include/skey.h)) chạy hoàn toàn trên stack cố định (`32` ký tự), đạt **64,25 ns/phím** ([số liệu đo](docs/evidence/v0.5.0/README.md)).
 - **Không gạch chân trên macOS:** ứng dụng menu-bar độc lập (`/Applications/SKey.app`), dùng `CGEventTap` + hàng đợi bất đồng bộ với cấu hình tương thích cho Chrome, Safari, Spotlight, VS Code, Terminal, Electron, JetBrains.
-- **Hai chế độ trên Windows:** **TSF Native IME** (`ITfComposition`, `ITfTextInputProcessorEx`) và **Universal Hook Mode** (`WH_KEYBOARD_LL` + `SendInput`), loại trừ lẫn nhau.
+- **Hai chế độ trên Windows:** **Universal Hook Mode** (mặc định, siêu nhẹ **~0.6 MB RAM**, **0 mouse wakeups/giây** lúc nghỉ) và **TSF Native IME** (`ITfComposition`, `ITfTextInputProcessorEx`), loại trừ lẫn nhau.
 - **Đầy đủ chuẩn gõ Việt:** Telex, Simple Telex 1/2, VNI, kiểu dấu **Hòa / Hoà**, khôi phục phím gốc bằng `Esc`, tự động khôi phục từ sai âm tiết, bảng gõ tắt (Macro), nhớ ngôn ngữ theo ứng dụng.
 - **100% offline:** không ghi nhật ký phím, không gửi dữ liệu gõ ra mạng, không telemetry. Chỉ kiểm tra phiên bản trên GitHub Releases (có thể tắt).
+
+## Giao diện
+
+### Windows (Fluent UI · Dark & Light Mode)
+
+| Bảng điều khiển chính | Tray Flyout (Click phải khay hệ thống) |
+|---|---|
+| ![SKey Windows UI](docs/win-ui.png) | ![SKey Windows Tray Flyout](docs/win-flyout.png) |
 
 ## Kiểm chứng hình thức & Quyền riêng tư
 
@@ -38,8 +46,8 @@ Chi tiết về quyền riêng tư và cách báo cáo lỗ hổng xem tại [SE
 - **Gỡ cài đặt:** thoát SKey, kéo `/Applications/SKey.app` vào Thùng rác (tùy chọn xóa `~/Library/Application Support/SKey`). Xem thêm [platform/macos/README.md](platform/macos/README.md).
 
 ### Windows (10/11 · x64)
-1. Tải và chạy `SKey-<phiên-bản>-Windows-x64.exe`, sau đó mở **SKey** từ Start.
-2. Chọn **TSF Native IME** hoặc **Universal Hook Mode** ngay trong ứng dụng.
+1. Tải và chạy `SKey-<phiên-bản>-Windows-x64.exe` — SKey tự khởi động ngay sau khi cài/cập nhật, không cần khởi động lại máy.
+2. Mặc định bật sẵn chế độ **Hook** (gõ ngay trên bàn phím `ENG`); có thể đổi sang **IME (TSF)** ngay trong bảng điều khiển hoặc Tray Flyout.
 - **Gỡ cài đặt:** **Settings → Apps → SKey → Uninstall**. Xem thêm [platform/windows/README.md](platform/windows/README.md).
 
 > Phím tắt mặc định: **Ctrl + Shift + Space** (đổi Việt / Anh) · **Esc** (khôi phục phím gốc).
