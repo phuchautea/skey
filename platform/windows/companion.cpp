@@ -1476,7 +1476,7 @@ bool App::checkFlyout() {
             // Enabled language, selected and idle input mode, lit option, list.
             if (shot.w!=w || shot.h!=h || pixel(shot,28,72)!=p.solid ||
                 pixel(shot,171,72)==pixel(shot,240,72) || shot.at(2,2)==pixel(shot,28,302) ||
-                shot.at(w-1,h-1)!=shot.at(2,2)) return false;
+                shot.at(w-1,h-1)!=shot.at(0,0)) return false;
             click(Spelling);
             activateItem(ime);
             const Shot next(fly.wnd);

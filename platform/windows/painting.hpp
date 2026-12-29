@@ -26,7 +26,9 @@ inline bool ensureGdiPlus() {
 using Ink = ARGB;
 
 struct Palette {
-    Ink base,tint;             // opaque canvas; its tint over the system material
+    Ink panel,frame;           // canvas and the clearer glass around it
+    Ink solidPanel,solidFrame; // the same two without a system material
+    Ink rim;                   // light running along the window's edge
     Ink ink,muted,line;
     Ink card,hover,well;       // resting group, lit row, recessed track
     Ink raised,lit,shade;      // control above a group, its top edge and its shadow
@@ -34,13 +36,14 @@ struct Palette {
     Ink idle,knob;             // a switch that is off
     Ink amber,danger;
     Ink field;                 // opaque, because native edits cannot blend
+    REAL corner=0;             // radius DWM cuts from the window, in pixels
 };
-constexpr Palette night{0xff1b1c1f,0x940b0d11,0xf5ffffff,0x9effffff,0x17ffffff,
+constexpr Palette night{0x700b0d11,0x4a0b0d11,0xff1b1c1f,0xff2a2c30,0x99ffffff,0xf5ffffff,0x9effffff,0x17ffffff,
                         0x12ffffff,0x1affffff,0x4d000000,
                         0x2effffff,0x4dffffff,0x40000000,
                         0xfff4f4f5,0xff17181b,0x33ffffff,0xe0ffffff,
                         0xffffb545,0xffff8a7d,0xff141518};
-constexpr Palette day{0xfff0f1f4,0x94f6f7f9,0xf0141518,0xa8141518,0x16000000,
+constexpr Palette day{0x78f6f7f9,0x42f6f7f9,0xfff0f1f4,0xffe3e5ea,0xf2ffffff,0xf0141518,0xa8141518,0x16000000,
                       0x8cffffff,0x0f000000,0x14000000,
                       0xf5ffffff,0xffffffff,0x26000000,
                       0xff1d1e22,0xffffffff,0x2b000000,0xffffffff,
@@ -97,7 +100,11 @@ inline Palette dress(HWND window,bool dark,bool glass=translucent()) {
     const BOOL darkBar=dark;
     const DWORD roundedCorners=2,backdrop=glass?3:1; // DWMSBT_TRANSIENTWINDOW
     DwmSetWindowAttribute(window,20,&darkBar,sizeof(darkBar));
-    DwmSetWindowAttribute(window,33,&roundedCorners,sizeof(roundedCorners));
+    const bool rounds=SUCCEEDED(DwmSetWindowAttribute(window,33,&roundedCorners,sizeof(roundedCorners)));
+    if (rounds) { // paint the rim instead of the flat system border
+        const COLORREF none=0xfffffffe;
+        DwmSetWindowAttribute(window,34,&none,sizeof(none));
+    }
     glass=SUCCEEDED(DwmSetWindowAttribute(window,38,&backdrop,sizeof(backdrop))) && glass;
     // An empty blur region makes DWM honour client alpha. Extending the frame
     // would do so too, but brings back the system caption buttons.
@@ -105,12 +112,20 @@ inline Palette dress(HWND window,bool dark,bool glass=translucent()) {
     DwmEnableBlurBehindWindow(window,&alpha);
     DeleteObject(alpha.hRgnBlur);
     Palette p=dark?night:day;
-    if (!glass) p.tint=p.base;
+    if (!glass) {
+        p.panel=p.solidPanel;
+        p.frame=p.solidFrame;
+    }
+    if (rounds) p.corner=8*GetDpiForWindow(window)/96.f;
     return p;
 }
 
 inline void rounded(GraphicsPath &path,REAL x,REAL y,REAL w,REAL h,REAL r) {
     const REAL d=2*r;
+    if (r<=0) {
+        path.AddRectangle(RectF(x,y,w,h));
+        return;
+    }
     path.AddArc(x, y, d, d, 180, 90);
     path.AddArc(x+w-d, y, d, d, 270, 90);
     path.AddArc(x+w-d, y+h-d, d, d, 0, 90);
@@ -145,9 +160,36 @@ struct Paint {
         g.TranslateTransform(REAL(x),REAL(y));
         g.ScaleTransform(zoom,zoom);
     }
-    void canvas(int w,int h,const Palette &p) {
-        SolidBrush b{Color(p.tint)};
-        g.FillRectangle(&b,-1,-1,w+2,h+2);
+    // A darker panel set into clearer glass, with light along the outer edge.
+    // Small popups have no room for the band and stay one piece.
+    void canvas(int w,int h,const Palette &p,int band=6) {
+        SolidBrush glass{Color(p.frame)};
+        g.FillRectangle(&glass,-1,-1,w+2,h+2);
+        if (band) {
+            box(band,band,w-2*band,h-2*band,10,p.panel);
+            edge(band,band,w-2*band,h-2*band,10,0x2effffff);
+        } else {
+            SolidBrush panel{Color(p.panel)};
+            g.FillRectangle(&panel,-1,-1,w+2,h+2);
+        }
+        // Brightest where light enters, faint along the sides, back at the far
+        // corner: a crisp line, then a wider glow for the thickness of the glass.
+        const REAL radius=p.corner*pixel;
+        auto run=[&](REAL width,unsigned strength) {
+            auto fade=[&](unsigned percent) {
+                return Color((p.rim>>24)*percent*strength/10000<<24|(p.rim&0xffffff));
+            };
+            const Color colors[]={fade(100),fade(34),fade(16),fade(22),fade(62)};
+            const REAL stops[]={0,.28f,.55f,.8f,1};
+            LinearGradientBrush light(PointF(-1,-1),PointF(REAL(w+1),REAL(h+1)),colors[0],colors[4]);
+            light.SetInterpolationColors(colors,stops,5);
+            GraphicsPath path;
+            rounded(path,width/2,width/2,w-width,h-width,std::max(0.f,radius-width/2));
+            Pen pen(&light,width);
+            g.DrawPath(&pen,&path);
+        };
+        run(3,22);
+        run(pixel,100);
     }
     void divider(int x,int y,int w,Ink ink) {
         SolidBrush b{Color(ink)};

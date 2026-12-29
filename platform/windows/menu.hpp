@@ -209,7 +209,7 @@ class Menu {
     }
     void paint(const Level &level,Paint &c) const {
         const int w=MulDiv(level.w,96,static_cast<int>(dpi));
-        c.canvas(w,level.h,p);
+        c.canvas(w,MulDiv(level.h,96,static_cast<int>(dpi)),p,0);
         for (size_t i=0;i<level.rows.size();++i) {
             const auto &row=level.rows[i];
             if (row.line) { c.divider(inset+8,row.y+4,w-2*inset-16,p.line); continue; }
