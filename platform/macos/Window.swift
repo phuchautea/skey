@@ -1,23 +1,18 @@
 import AppKit
-import ServiceManagement
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case typing = "Kiểu gõ"
+    case typing = "Bảng điều khiển"
+    case macros = "Gõ tắt"
     case apps = "Ứng dụng"
-    case macros = "Gõ tắt (Macro)"
-    case shortcuts = "Phím tắt"
-    case system = "Hệ thống"
-    case about = "Cập nhật & Giới thiệu"
+    case about = "Giới thiệu"
 
     var id: Self { self }
     var symbol: String {
         switch self {
         case .typing: return "keyboard"
         case .apps: return "square.grid.2x2.fill"
-        case .macros: return "text.badge.plus"
-        case .shortcuts: return "command"
-        case .system: return "gearshape.fill"
+        case .macros: return "bolt.fill"
         case .about: return "info.circle.fill"
         }
     }
@@ -28,7 +23,12 @@ func makeSettingsWindow(agent: Agent) -> NSWindow {
     let controller = NSHostingController(rootView: SettingsContent(agent: agent))
     controller.sizingOptions = []
     let window = NSWindow(contentViewController: controller)
-    window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+    window.titlebarAppearsTransparent = true
+    window.titleVisibility = .hidden
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.isMovableByWindowBackground = true
     window.title = "SKey"
     window.isReleasedWhenClosed = false
     window.contentMinSize = NSSize(width: 790, height: 480)
@@ -39,69 +39,84 @@ func makeSettingsWindow(agent: Agent) -> NSWindow {
 }
 
 @MainActor
-private struct LoginItem: View {
-    @State private var status = SMAppService.mainApp.status
-    @State private var error = ""
-
-    private func setEnabled(_ enabled: Bool) {
-        let service = SMAppService.mainApp
-        do {
-            if enabled { try service.register() }
-            else { try service.unregister() }
-            error = ""
-        } catch {
-            self.error = "Hãy đặt SKey trong Ứng dụng rồi thử lại. " + error.localizedDescription
-        }
-        status = service.status
-    }
-
-    var body: some View {
-        Toggle("Mở SKey khi đăng nhập", isOn: Binding(
-            get: { status == .enabled || status == .requiresApproval }, set: { setEnabled($0) }))
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                status = SMAppService.mainApp.status
-            }
-        if status == .requiresApproval || !error.isEmpty {
-            Text(error.isEmpty ? "Cho phép SKey trong Mục đăng nhập để hoàn tất." : error)
-                .font(.callout).foregroundStyle(.secondary)
-            Button("Mở Mục đăng nhập…") { SMAppService.openSystemSettingsLoginItems() }
-        }
-    }
-}
-
-@MainActor
 private struct SettingsContent: View {
     @ObservedObject var agent: Agent
     @ObservedObject private var updater = Updater.shared
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @State private var reference = false
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 9) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable().frame(width: 38, height: 38)
+                Text("SKey").font(.title2.bold())
+                Text(Updater.version).foregroundStyle(.secondary)
+            }.padding(.horizontal, 16)
+            List(selection: Binding<SettingsSection?>(
+                get: { agent.section }, set: { if let page = $0 { agent.section = page } })) {
+                ForEach(SettingsSection.allCases) { page in
+                    Label(page.rawValue, systemImage: page.symbol).padding(.vertical, 6).tag(page)
+                }
+            }.listStyle(.sidebar).scrollContentBackground(.hidden)
+            Picker("Chủ đề", selection: $agent.options.appearance) {
+                Label("Hệ thống", systemImage: "display").tag(0)
+                Label("Sáng", systemImage: "sun.max").tag(1)
+                Label("Tối", systemImage: "moon").tag(2)
+            }
+            .pickerStyle(.segmented).labelStyle(.iconOnly).labelsHidden()
+            .help("Chủ đề: theo hệ thống, sáng hoặc tối.")
+            .padding([.horizontal, .bottom], 18)
+        }
+        .frame(width: 208)
+        .padding(.top, 36)
+        .background {
+            if opaque { Color(nsColor: .windowBackgroundColor) }
+            else { Glass() }
+        }
+    }
+
+    private var heading: some View {
+        HStack {
+            Text(agent.section.rawValue).font(.title2.bold())
+            Spacer()
+            if agent.section == .typing {
+                if !agent.trusted {
+                    Button("Cấp quyền Accessibility…", action: agent.requestTrust)
+                } else if !agent.running {
+                    Button("Thử bật lại bộ gõ", action: agent.checkTrust)
+                }
+                Button { reference.toggle() } label: {
+                    Label("Tra cứu dấu Telex và VNI", systemImage: "questionmark.circle")
+                }
+                .labelStyle(.iconOnly).buttonStyle(.borderless).font(.title3)
+                .help("Tra cứu dấu Telex và VNI")
+                .popover(isPresented: $reference) { Reference().frame(width: 450).padding(12) }
+            }
+        }
+        .frame(height: 38)
+        .padding(.horizontal, 22).padding(.top, 36)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable().interpolation(.high).antialiased(true)
-                        .frame(width: 42, height: 42)
-                    Text("SKey").font(.title2.bold())
-                }.padding(.horizontal, 16).padding(.top, 20)
-                List(selection: Binding<SettingsSection?>(
-                    get: { agent.section }, set: { if let page = $0 { agent.section = page } })) {
-                    ForEach(SettingsSection.allCases) { page in
-                        Label(page.rawValue, systemImage: page.symbol)
-                            .padding(.vertical, 6).tag(page)
-                    }
-                }.listStyle(.sidebar)
-            }.frame(width: 224).background(.thinMaterial)
-            Divider()
+            sidebar
+                .overlay(alignment: .trailing) { Divider() }
             VStack(alignment: .leading, spacing: 0) {
-                Text(agent.section.rawValue).font(.title2.bold()).padding([.horizontal, .top], 22)
+                heading
                 ScrollViewReader { scroll in
-                    Form { detail(scroll) }
+                    detail(scroll)
                         .formStyle(.grouped)
                         .scrollContentBackground(.hidden)
                         .id(agent.section)
                 }
             }
+            .background {
+                if opaque { Color(nsColor: .controlBackgroundColor) }
+                else { Glass().overlay(Color(nsColor: .windowBackgroundColor).opacity(0.28)) }
+            }
         }
+        .ignoresSafeArea()
         .alert("Không thể đọc hoặc lưu tùy chọn", isPresented: $agent.saveError) {
             Button("Đóng") {}
         } message: {
@@ -112,46 +127,35 @@ private struct SettingsContent: View {
     @ViewBuilder private func detail(_ scroll: ScrollViewProxy) -> some View {
         switch agent.section {
         case .typing:
-            if !agent.trusted {
-                Button("Cấp quyền Accessibility…", action: agent.requestTrust)
-            } else if !agent.running {
-                Button("Thử bật lại bộ gõ", action: agent.checkTrust)
+            ScrollView {
+                TypingPanel(options: $agent.options).padding(.horizontal, 22).padding(.vertical, 16)
             }
-            TypingPanel(options: $agent.options)
         case .apps:
-            AppsPanel(custom: $agent.options.custom)
+            Form { AppsPanel(custom: $agent.options.custom) }
         case .macros:
-            MacroPanel(custom: $agent.options.custom, scroll: scroll)
-        case .shortcuts:
-            ShortcutPanel(options: $agent.options)
-        case .system:
-            Section("Đăng nhập") { LoginItem() }
-            Section("Giao diện") {
-                Picker("Chủ đề", selection: $agent.options.appearance) {
-                    Text("Hệ thống").tag(0)
-                    Text("Sáng").tag(1)
-                    Text("Tối").tag(2)
-                }.pickerStyle(.segmented)
-            }
+            Form { MacroPanel(custom: $agent.options.custom, scroll: scroll) }
         case .about:
-            Section("SKey \(Updater.version)") {
-                Text("Bộ gõ tiếng Việt cho Windows và macOS · Telex và VNI")
-                LabeledContent("Tác giả") {
-                    Link("Vu Hoang Lam · vhlam.com", destination: URL(string: "https://vhlam.com")!)
-                }
-                Link("Trang phát hành", destination: ReleaseInfo.releases)
+            Form { about }
+        }
+    }
+
+    @ViewBuilder private var about: some View {
+        Section("SKey \(Updater.version)") {
+            Text("Bộ gõ tiếng Việt cho Windows và macOS · Telex và VNI")
+            LabeledContent("Tác giả") {
+                Link("Vu Hoang Lam · vhlam.com", destination: URL(string: "https://vhlam.com")!)
             }
-            Section("Phiên bản") {
-                Toggle("Tự động kiểm tra cập nhật", isOn: $agent.options.autoUpdate)
-                Button("Kiểm tra cập nhật…", action: updater.checkManually).disabled(updater.checking)
-                if !updater.status.isEmpty { Text(updater.status).foregroundStyle(.secondary) }
-                if let release = updater.available, release.installable {
-                    Button(updater.installing ? "Đang tải…" : "Cập nhật SKey \(release.tag)…") {
-                        updater.install(release)
-                    }.buttonStyle(.borderedProminent).disabled(updater.installing)
-                }
-                Text("Tự động kiểm tra bản phát hành công khai trên GitHub mỗi ngày.")
-                    .font(.caption).foregroundStyle(.secondary)
+            Link("Trang phát hành", destination: ReleaseInfo.releases)
+        }
+        Section("Phiên bản") {
+            Toggle("Tự động kiểm tra cập nhật", isOn: $agent.options.autoUpdate)
+                .help("Kiểm tra phiên bản trên GitHub mỗi ngày.")
+            Button("Kiểm tra cập nhật…", action: updater.checkManually).disabled(updater.checking)
+            if !updater.status.isEmpty { Text(updater.status).foregroundStyle(.secondary) }
+            if let release = updater.available, release.installable {
+                Button(updater.installing ? "Đang tải…" : "Cập nhật SKey \(release.tag)…") {
+                    updater.install(release)
+                }.buttonStyle(.borderedProminent).disabled(updater.installing)
             }
         }
     }

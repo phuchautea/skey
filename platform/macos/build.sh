@@ -54,7 +54,7 @@ for arch in arm64 x86_64; do
             -swift-version 5 -O -import-objc-header include/skey.h)
     common=("$src"/{Preferences,MacroFile,AppQuirks,HookEngine,ReleaseTag,Updater}.swift
             "${objects[@]}" -framework AppKit -framework CryptoKit)
-    "${swiftc[@]}" -parse-as-library "${common[@]}" "$src/Smoke.swift" -o "$dir/smoke"
+    "${swiftc[@]}" -parse-as-library "${common[@]}" "$src"/{Panels,Smoke}.swift -o "$dir/smoke"
     "${swiftc[@]}" -parse-as-library "${common[@]}" "$src"/{main,PopoverView,Window,Settings,Panels,AccessibilityGuide}.swift \
         -framework ApplicationServices -framework CoreGraphics -framework SwiftUI \
         -framework ServiceManagement -o "$dir/SKey"

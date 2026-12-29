@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-private struct Glass: NSViewRepresentable {
+struct Glass: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = .popover
@@ -109,7 +109,7 @@ struct PopoverView: View {
             isOn.wrappedValue.toggle()
         } label: {
             VStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 16, weight: .medium))
+                Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(height: 20)
                 Text(title).font(.caption.weight(.medium)).lineLimit(1)
             }
             .frame(maxWidth: .infinity).frame(height: 56)

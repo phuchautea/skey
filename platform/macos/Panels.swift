@@ -1,43 +1,211 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
+
+// AppKit exposes per-segment help and equal widths, including on macOS 13.
+private struct Choices: NSViewRepresentable {
+    let label: String
+    let items: [(name: String, help: String)]
+    @Binding var selection: Int
+
+    @MainActor final class Coordinator: NSObject {
+        var selection: Binding<Int>
+        init(_ selection: Binding<Int>) { self.selection = selection }
+        @objc func choose(_ sender: NSSegmentedControl) {
+            selection.wrappedValue = sender.selectedSegment
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator($selection) }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(labels: items.map(\.name), trackingMode: .selectOne,
+                                         target: context.coordinator, action: #selector(Coordinator.choose))
+        control.controlSize = .large
+        control.segmentDistribution = .fillEqually
+        control.setAccessibilityLabel(label)
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.selection = $selection
+        control.selectedSegment = selection
+        for i in items.indices { control.setToolTip(items[i].help, forSegment: i) }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
+        let size = nsView.intrinsicContentSize
+        return CGSize(width: proposal.width ?? size.width, height: max(30, size.height))
+    }
+}
 
 @MainActor
 struct TypingPanel: View {
     @Binding var options: KeyboardPreferences
 
+    private var vni: Bool { options.method == UInt8(SK_VNI) }
+
+    private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0, content: content)
+            .padding(.horizontal, 14)
+            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 13))
+            .overlay {
+                RoundedRectangle(cornerRadius: 13).strokeBorder(.primary.opacity(0.12), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
+    }
+
     var body: some View {
-        Section {
-            Toggle("Gõ Tiếng Việt mặc định", isOn: $options.enabled)
-            Picker("Kiểu gõ", selection: $options.methodIndex) {
-                ForEach(KeyboardPreferences.methods.indices, id: \.self) { i in
-                    Text(KeyboardPreferences.methods[i]).tag(i)
+        VStack(spacing: 16) {
+            VStack(spacing: 10) {
+                Choices(label: "Gõ Tiếng Việt mặc định", items: [
+                    ("Tiếng Việt", "Gõ tiếng Việt bằng bàn phím ABC."),
+                    ("Tiếng Anh", "Giữ nguyên phím gõ.")
+                ], selection: Binding(get: { options.enabled ? 0 : 1 }, set: { options.enabled = $0 == 0 }))
+                Choices(label: "Kiểu gõ", items: [
+                    ("Telex", options.custom.fjwz ? "as → á, dd → đ, giữ nguyên w, tw → tư." : "as → á, dd → đ, w → ư, tw → tư."),
+                    ("VNI", "a1 → á, d9 → đ."),
+                    ("Simple Telex 1", "Giữ nguyên w và tw, uw → ư."),
+                    ("Simple Telex 2", "Giữ nguyên w, tw → tư, uw → ư.")
+                ], selection: $options.methodIndex)
+            }
+
+            group {
+                shortcuts
+                Divider()
+                HStack {
+                    Text("Đặt dấu")
+                    Spacer()
+                    Picker("Đặt dấu", selection: $options.modern) {
+                        Text("Hòa").tag(false)
+                        Text("Hoà").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 168, alignment: .trailing)
+                }
+                .frame(minHeight: 43)
+                .help(vni ? "Hoa2 → Hòa hoặc Hoà." : "Hoaf → Hòa hoặc Hoà.")
+            }
+
+            group {
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(spacing: 0) {
+                        setting("Tự khôi phục từ tiếng Anh", $options.custom.spelling,
+                                vni ? "Giữ nguyên ba2c thay vì bàc." : "Giữ nguyên text thay vì tẽt.")
+                        if options.custom.spelling || options.methodIndex == 0 {
+                            Divider()
+                            setting("Cho phép F, J, W, Z", $options.custom.fjwz,
+                                    options.custom.spelling ? (vni ? "Cho phép fa1 → fá." : "Cho phép fas → fá.")
+                                        : "Giữ nguyên w đầu từ: wa thay vì ưa.")
+                                .accessibilityLabel("Cho phép F, J, W, Z làm phụ âm đầu")
+                        }
+                        Divider()
+                        setting("Đặt dấu tự do", $options.custom.freeTone,
+                                vni ? "Gõ dấu cuối từ: tie6ng1 → tiếng." : "Gõ dấu cuối từ: tieengs → tiếng.")
+                        Divider()
+                        setting("Gõ tắt", $options.custom.expand, "Gõ từ viết tắt rồi nhấn cách, ví dụ vn → Việt Nam.")
+                        if options.custom.expand {
+                            Divider()
+                            setting("Cả khi tắt tiếng Việt", $options.custom.expandEnglish,
+                                    "Dùng từ viết tắt ngay cả khi chọn Tiếng Anh.")
+                        }
+                    }
+                    Divider()
+                    VStack(spacing: 0) {
+                        setting("Hỗ trợ ô có gợi ý", $options.custom.autocomplete, "Xóa gợi ý đang chọn khi gõ, ví dụ trong thanh địa chỉ.")
+                        Divider()
+                        setting("Nhớ V/E theo ứng dụng", $options.custom.remember, "Nhớ chế độ riêng, ví dụ V trong Mail, E trong Terminal.")
+                            .accessibilityLabel("Nhớ Việt / Anh theo ứng dụng")
+                        Divider()
+                        setting("Tắt trong game", $options.custom.detectGames, "Tự tắt bộ gõ trong trò chơi, kể cả game Steam.")
+                            .accessibilityLabel("Tự loại trừ trò chơi")
+                        Divider()
+                        LoginItem()
+                    }
                 }
             }
-            Picker("Đặt dấu", selection: $options.modern) {
-                Text("Hòa").tag(false)
-                Text("Hoà").tag(true)
-            }.pickerStyle(.segmented)
-        } header: {
-            Text("Cách nhập")
-        } footer: {
-            Text("Dùng bàn phím ABC. Bấm biểu tượng V/E trên thanh menu để đổi nhanh chế độ cho ứng dụng hiện tại.")
         }
-        Section {
-            Toggle("Tự khôi phục từ tiếng Anh", isOn: $options.custom.spelling)
-            Toggle("Đặt dấu tự do", isOn: $options.custom.freeTone)
-            Toggle("Cho phép F, J, W, Z làm phụ âm đầu", isOn: $options.custom.fjwz)
-        } header: {
-            Text("Khi gõ")
-        } footer: {
-            Text("Tự trả phím gốc khi gõ từ tiếng Anh hoặc sai âm tiết tiếng Việt.")
+    }
+
+    private func setting(_ title: String, _ value: Binding<Bool>, _ hint: String) -> some View {
+        Toggle(isOn: value) {
+            HStack { Text(title); Spacer() }
         }
-        Section("Tương thích") {
-            Toggle("Hỗ trợ ô có gợi ý", isOn: $options.custom.autocomplete)
-            Text("Xóa phần gợi ý đang được chọn trước khi thay chữ. Không áp dụng trong cửa sổ dòng lệnh.")
-                .font(.caption).foregroundStyle(.secondary)
+        .toggleStyle(.switch).frame(minHeight: 43).help(hint)
+    }
+
+    @ViewBuilder private var shortcuts: some View {
+        HStack {
+            Text("Phím chuyển Việt / Anh")
+            Spacer()
+            if options.custom.toggle != .toggle || options.custom.restore != .escape || !options.escapeRestores {
+                Button("Mặc định") {
+                    var next = options
+                    next.custom.toggle = .toggle
+                    next.custom.restore = .escape
+                    next.escapeRestores = true
+                    options = next
+                }
+                .accessibilityLabel("Dùng phím mặc định")
+                .help("Đặt lại cả hai phím: ⌃⇧ Space và Esc.")
+            }
+            if options.custom.toggle != .cleared {
+                Button("Xóa") { options.custom.toggle = .cleared }
+                    .help("Bỏ phím chuyển Việt / Anh.")
+            }
+            Recorder(key: $options.custom.toggle, other: options.custom.restore, label: "Chuyển Việt / Anh")
         }
-        Section("Tra cứu dấu Telex và VNI") { Reference() }
+        .frame(minHeight: 43)
+        .help("Bấm để ghi, ví dụ ⌃⇧ hoặc F8. Nhấn Esc để hủy.")
+        Divider()
+        HStack {
+            Toggle("Khôi phục từ đang gõ", isOn: $options.escapeRestores).toggleStyle(.checkbox)
+                .accessibilityLabel("Khôi phục chữ gốc")
+            Spacer()
+            if options.escapeRestores {
+                if options.custom.restore != .escape {
+                    Button("Esc") { options.custom.restore = .escape }
+                        .help("Đặt lại phím khôi phục về Esc.")
+                }
+                Recorder(key: $options.custom.restore, other: options.custom.toggle, label: "Khôi phục chữ gốc")
+            }
+        }
+        .frame(minHeight: 43)
+        .help(vni ? "Nhấn phím này để trả tiếng về tie61ng." : "Nhấn phím này để trả tiếng về tieesng.")
+    }
+}
+
+@MainActor
+private struct LoginItem: View {
+    @State private var status = SMAppService.mainApp.status
+    @State private var error = ""
+
+    private func setEnabled(_ enabled: Bool) {
+        let service = SMAppService.mainApp
+        do {
+            if enabled { try service.register() }
+            else { try service.unregister() }
+            error = ""
+        } catch {
+            self.error = "Hãy đặt SKey trong Ứng dụng rồi thử lại. " + error.localizedDescription
+        }
+        status = service.status
+    }
+
+    var body: some View {
+        Toggle(isOn: Binding(
+            get: { status == .enabled || status == .requiresApproval }, set: { setEnabled($0) })) {
+            HStack { Text("Mở SKey khi đăng nhập"); Spacer() }
+        }
+        .toggleStyle(.switch).frame(minHeight: 43)
+        .help("Tự mở SKey khi đăng nhập vào macOS.")
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            status = SMAppService.mainApp.status
+        }
+        if status == .requiresApproval || !error.isEmpty {
+            Text(error.isEmpty ? "Cho phép SKey trong Mục đăng nhập để hoàn tất." : error)
+                .font(.callout).foregroundStyle(.secondary)
+            Button("Mở Mục đăng nhập…") { SMAppService.openSystemSettingsLoginItems() }
+        }
     }
 }
 
@@ -80,6 +248,7 @@ struct AppsPanel: View {
                 ForEach(AppMode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
             }
             .labelsHidden().frame(width: 122)
+            .help("Luôn Việt hoặc Luôn Anh ghi đè quy tắc tự loại trừ.")
             Button {
                 var next = custom
                 next.remembered[id] = nil
@@ -92,13 +261,6 @@ struct AppsPanel: View {
     }
 
     var body: some View {
-        Section("Tùy chọn") {
-            Toggle("Nhớ Việt / Anh theo ứng dụng", isOn: $custom.remember)
-            Toggle("Tự loại trừ trò chơi", isOn: $custom.detectGames)
-                .help("Nhận diện qua danh mục Games của macOS hoặc đường dẫn cài Steam.")
-            Text("Luôn Việt và Luôn Anh ưu tiên hơn quy tắc tự loại trừ trò chơi, máy ảo, trình mô phỏng và ứng dụng điều khiển từ xa. Loại trừ tắt cả gõ tắt và phím chuyển trong ứng dụng đó.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
         Section("Quy tắc theo ứng dụng") {
             Button(action: chooseApplication) { Label("Thêm ứng dụng…", systemImage: "plus") }
             if !message.isEmpty { Text(message).foregroundStyle(.secondary).font(.caption) }
@@ -163,17 +325,12 @@ struct MacroPanel: View {
     }
 
     var body: some View {
-        Section("Tùy chọn") {
-            Toggle("Gõ tắt", isOn: $custom.expand)
-            Toggle("Cả khi tắt tiếng Việt", isOn: $custom.expandEnglish)
-                .disabled(!custom.expand)
-        }
         Section(editing == nil ? "Thêm từ" : "Chỉnh sửa") {
             TextField("Viết tắt", text: $key).id("macro-editor")
+                .help("Dùng 1–32 chữ cái A–Z hoặc số, ví dụ vn.")
             TextField("Nội dung thay thế", text: $text, axis: .vertical).lineLimit(2...4)
+                .help("Tối đa 1.024 đơn vị UTF-16, ví dụ Việt Nam.")
             HStack {
-                Text("Dùng 1–32 chữ cái A–Z hoặc số. Tối đa 1.024 đơn vị UTF-16.")
-                    .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if editing != nil { Button("Hủy") { select(nil) } }
                 Button(editing == nil ? "Thêm" : "Lưu", action: save).disabled(!valid)
@@ -222,6 +379,8 @@ struct MacroPanel: View {
 // Only the focused recorder button handles shortcut capture. No monitors.
 private final class CaptureButton: NSButton {
     var accept: (KeyChord) -> Bool = { _ in false }
+    var label = ""
+    override func accessibilityLabel() -> String? { label + ": " + title }
     var current = "" { didSet { if !recording { title = current } } }
     private var gesture = ModifierGesture()
     private var recording = false
@@ -248,7 +407,7 @@ private final class CaptureButton: NSButton {
     override func flagsChanged(with event: NSEvent) {
         guard recording else { super.flagsChanged(with: event); return }
         guard let chord = gesture.change(KeyChord.flags(event)) else { return }
-        guard accept(chord) else { NSSound.beep(); return }
+        guard accept(chord) else { title = "Phím đã dùng"; return }
         recording = false
         title = current
         window?.makeFirstResponder(nil)
@@ -260,9 +419,9 @@ private final class CaptureButton: NSButton {
         let flags = KeyChord.flags(event)
         if event.keyCode != 53 {
             guard let chord = KeyChord.capture(code: event.keyCode, modifiers: flags,
-                                               characters: event.charactersIgnoringModifiers ?? ""),
-                  accept(chord)
-            else { NSSound.beep(); return }
+                                               characters: event.charactersIgnoringModifiers ?? "")
+            else { title = "Phím không hợp lệ"; return }
+            guard accept(chord) else { title = "Phím đã dùng"; return }
         }
         recording = false
         title = current
@@ -273,6 +432,11 @@ private final class CaptureButton: NSButton {
 private struct Recorder: NSViewRepresentable {
     @Binding var key: KeyChord
     let other: KeyChord
+    let label: String
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: CaptureButton, context: Context) -> CGSize? {
+        CGSize(width: 168, height: 28)
+    }
 
     func makeNSView(context: Context) -> CaptureButton {
         let button = CaptureButton()
@@ -285,46 +449,11 @@ private struct Recorder: NSViewRepresentable {
     func updateNSView(_ button: CaptureButton, context: Context) {
         button.isEnabled = context.environment.isEnabled
         button.current = key.title
+        button.label = label
         button.accept = { chord in
             guard !other.matches(chord.code, chord.modifiers) else { return false }
             key = chord
             return true
-        }
-    }
-}
-
-@MainActor
-struct ShortcutPanel: View {
-    @Binding var options: KeyboardPreferences
-
-    var body: some View {
-        Section("Tổ hợp phím") {
-            HStack {
-                Text("Chuyển Việt / Anh")
-                Spacer()
-                Recorder(key: $options.custom.toggle, other: options.custom.restore)
-                    .frame(width: 130)
-                Button("Xóa") { options.custom.toggle = .cleared }
-                    .disabled(options.custom.toggle == .cleared)
-            }
-            HStack {
-                Toggle("Khôi phục chữ gốc", isOn: $options.escapeRestores)
-                Spacer()
-                Recorder(key: $options.custom.restore, other: options.custom.toggle)
-                    .frame(width: 130).disabled(!options.escapeRestores)
-                Button("Esc") { options.custom.restore = .escape }
-                    .disabled(!options.escapeRestores || options.custom.restore == .escape)
-                    .help("Đặt lại phím khôi phục về Esc")
-            }
-            Text("Bấm nút rồi nhấn F1–F12 hoặc ⌃, ⌥ hay ⌘ cùng một chữ, số hoặc Space. Esc để hủy ghi phím. Hãy tránh phím hệ thống hoặc tổ hợp ứng dụng đã dùng. Có thể chỉ nhấn rồi thả các phím bổ trợ như ⌃⇧ hoặc ⇧⌘.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Dùng phím mặc định") {
-                var next = options
-                next.custom.toggle = .toggle
-                next.custom.restore = .escape
-                next.escapeRestores = true
-                options = next
-            }
         }
     }
 }

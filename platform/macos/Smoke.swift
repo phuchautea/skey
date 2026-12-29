@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS)
+import SwiftUI
+#endif
 
 /// Model a client that only sees key events. Never inspect the engine's word
 /// or reconstruct an expected edit from the C state.
@@ -570,7 +573,126 @@ struct Smoke {
         #endif
     }
 
-    static func main() throws {
+    #if os(macOS)
+    // Exercise the native controls offscreen. Do not click the real login item.
+    @MainActor private static func testDashboard() throws {
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("settings.json")
+        let store = PreferenceStore(file: file)
+        var prefs = try store.load()
+        var binding: Binding<KeyboardPreferences> {
+            Binding(get: { prefs }, set: { prefs = $0 })
+        }
+        // Default 850 × 560 less sidebar, heading and dashboard padding.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 598, height: 454),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let panel = NSHostingView(rootView: TypingPanel(options: binding))
+        window.contentView = panel
+        func controls<T: NSControl>(_ type: T.Type) -> [T] {
+            func find(_ view: NSView) -> [T] {
+                if view.isHidden { return [] }
+                if let control = view as? T { return [control] }
+                return view.subviews.flatMap(find)
+            }
+            return find(panel)
+        }
+        func layout() {
+            panel.rootView = TypingPanel(options: binding)
+            panel.layoutSubtreeIfNeeded()
+            precondition(panel.fittingSize.height <= 454 && panel.fittingSize.width <= 598)
+        }
+        func choose(_ name: String, _ index: Int) {
+            let segments = controls(NSSegmentedControl.self)
+            let picker = segments.first { $0.label(forSegment: 0) == name }!
+            precondition(picker.isEnabled && picker.isEnabled(forSegment: index))
+            picker.selectedSegment = index
+            precondition(picker.sendAction(picker.action, to: picker.target))
+            layout()
+        }
+        layout()
+        choose("Tiếng Việt", 1)
+        precondition(!prefs.enabled)
+        choose("Tiếng Việt", 0)
+        precondition(prefs.enabled)
+        choose("Hòa", 1)
+        precondition(prefs.modern)
+        for i in 0..<4 {
+            choose("Telex", i)
+            precondition(prefs.methodIndex == i)
+            for spelling in [false, true] {
+                prefs.custom.spelling = spelling
+                func typed(initials: Bool) -> String {
+                    var sample = prefs
+                    sample.custom.fjwz = initials
+                    let editor = Editor(sample)
+                    editor.type("wa fas fa1 ")
+                    return editor.document
+                }
+                let useful = typed(initials: true) != typed(initials: false)
+                precondition(useful == (i == 0 || spelling))
+                for expand in [false, true] {
+                    prefs.custom.expand = expand
+                    layout()
+                    let switches = controls(NSSwitch.self)
+                    let expected = 7 + (useful ? 1 : 0) + (expand ? 1 : 0)
+                    precondition(switches.count == expected && switches.allSatisfy(\.isEnabled))
+                }
+            }
+        }
+
+        // Each stored option must change a distinct visible switch.
+        var changed = Set<ObjectIdentifier>()
+        let paths: [WritableKeyPath<Customization, Bool>] = [
+            \.spelling, \.fjwz, \.freeTone, \.expand, \.expandEnglish, \.autocomplete, \.remember, \.detectGames
+        ]
+        prefs.methodIndex = 0
+        layout()
+        for path in paths {
+            let switches = controls(NSSwitch.self)
+            let before = switches.map(\.state)
+            prefs.custom[keyPath: path].toggle()
+            layout()
+            let updates = zip(switches, before).filter { $0.state != $1 }
+            precondition(updates.count == 1 && changed.insert(ObjectIdentifier(updates[0].0)).inserted)
+            prefs.custom[keyPath: path].toggle()
+            layout()
+        }
+        func button(_ title: String) -> NSButton? {
+            controls(NSButton.self).first { $0.title == title && $0.isEnabled }
+        }
+        prefs.escapeRestores = false
+        layout()
+        precondition(button("Esc") == nil)
+        prefs.escapeRestores = true
+        layout()
+        func record(_ button: NSButton, code: UInt16) {
+            precondition(button.sendAction(button.action, to: button.target))
+            precondition(window.firstResponder === button)
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                         windowNumber: window.windowNumber, context: nil, characters: "",
+                                         charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!
+            button.keyDown(with: event)
+            layout()
+        }
+        record(button("⌃⇧ Space")!, code: 101)
+        precondition(prefs.custom.toggle.title == "F9")
+        record(button("Esc")!, code: 101)
+        precondition(prefs.custom.restore == .escape && button("Phím đã dùng") != nil)
+        let rejected = button("Phím đã dùng")!
+        precondition(rejected.accessibilityLabel() == "Khôi phục chữ gốc: Phím đã dùng")
+        record(rejected, code: 100)
+        try store.save(prefs)
+        let saved = try PreferenceStore(file: file).load()
+        precondition(saved.custom.toggle.title == "F9" && saved.custom.restore.title == "F8")
+    }
+    #endif
+
+    @MainActor static func main() throws {
+        #if os(macOS)
+        try testDashboard()
+        #endif
         try testPreferences()
         testModes()
         try testMacros()
@@ -580,6 +702,6 @@ struct Smoke {
         testResets()
         testShortcuts()
         try testUpdates()
-        print("SKey hook, preferences and update smoke passed")
+        print("SKey hook, dashboard, preferences and update smoke passed")
     }
 }

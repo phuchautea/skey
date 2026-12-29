@@ -48,7 +48,7 @@ Chi tiết về quyền riêng tư và cách báo cáo lỗ hổng xem tại [SE
 1. Tải và mở `SKey-<phiên-bản>-macOS-universal.pkg`, sau đó chạy `/Applications/SKey.app`.
 2. Giữ bàn phím hệ thống **ABC**, bấm biểu tượng **SKey** trên thanh menu → **Cấp quyền Accessibility…**.
 3. Nếu chưa thấy **SKey** trong danh sách vừa mở, kéo biểu tượng từ cửa sổ hướng dẫn vào danh sách. Bật công tắc cạnh **SKey** và xác nhận với macOS. Bạn có thể gõ ngay mà không cần mở lại SKey.
-4. Mở **Bảng điều khiển…** → **Kiểu gõ** để chọn Telex, VNI hoặc Simple Telex. Mục **Hệ thống** chứa tùy chọn mở SKey khi đăng nhập và chủ đề giao diện.
+4. Mở **Bảng điều khiển…** để chọn kiểu gõ, ghi phím tắt và chọn mở SKey khi đăng nhập. Ba nút dưới thanh bên cho phép chọn giao diện theo hệ thống, sáng hoặc tối.
 - **Gỡ cài đặt:** thoát SKey, kéo `/Applications/SKey.app` vào Thùng rác (tùy chọn xóa `~/Library/Application Support/SKey`). Xem thêm [platform/macos/README.md](platform/macos/README.md).
 
 ### Windows (10/11 · x64)
