@@ -210,9 +210,11 @@ struct Dialog {
             return;
         }
     }
+    // Opaque wells behind the native controls, lit while they have the focus.
     void wells(HWND w,ui::Paint &c) const {
         for (auto &f:fields) if (f.input()) {
-            c.field(f.x,f.y,f.w,f.h,9,p,GetFocus()==GetDlgItem(w,f.id));
+            c.box(f.x,f.y,f.w,f.h,9,p.field);
+            if (GetFocus()==GetDlgItem(w,f.id)) c.focus(f.x,f.y,f.w,f.h,9,p.muted);
         }
     }
     static LRESULT CALLBACK subclass(HWND child,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data) {
@@ -442,7 +444,8 @@ struct SettingsPanel : Dialog {
         } else {
             c.box(20,4,538,88,14,p.card);
             c.divider(36,48,506,p.line);
-            c.field(20,108,260,34*listRows+12,14,p,GetFocus()==GetDlgItem(w,I_LIST));
+            c.box(20,108,260,34*listRows+12,14,p.field);
+            if (GetFocus()==GetDlgItem(w,I_LIST)) c.focus(20,108,260,34*listRows+12,14,p.muted);
             for (auto &f:fields) if (f.input()) c.text(f.label,296,f.y-28,240,26,13,p.muted);
             if (!macroPage()) c.text(L"Quy tắc",296,174,240,26,13,p.muted);
             c.text(note().c_str(),296,408,262,40,13,tone,false,ui::StringAlignmentNear,true);
@@ -456,7 +459,7 @@ struct SettingsPanel : Dialog {
             if (item.itemID>=rows.size()) return true;
             const auto &row=rows[item.itemID];
             const int split=macroPage()?84:132;
-            if (down) c.box(0,1,248,32,8,p.picked);
+            if (down) c.box(0,1,248,32,8,p.raised);
             c.text(row.name.c_str(),12,0,split-8,34,14,p.ink,down);
             c.text(row.detail.c_str(),12+split,0,228-split,34,14,p.muted);
             return true;
