@@ -3,11 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor
-struct RulesPanel: View {
+struct TypingPanel: View {
     @Binding var options: KeyboardPreferences
 
     var body: some View {
-        Section("Cách nhập") {
+        Section {
+            Toggle("Gõ Tiếng Việt mặc định", isOn: $options.enabled)
             Picker("Kiểu gõ", selection: $options.methodIndex) {
                 ForEach(KeyboardPreferences.methods.indices, id: \.self) { i in
                     Text(KeyboardPreferences.methods[i]).tag(i)
@@ -17,6 +18,10 @@ struct RulesPanel: View {
                 Text("Hòa").tag(false)
                 Text("Hoà").tag(true)
             }.pickerStyle(.segmented)
+        } header: {
+            Text("Cách nhập")
+        } footer: {
+            Text("Dùng bàn phím ABC. Bấm biểu tượng V/E trên thanh menu để đổi nhanh chế độ cho ứng dụng hiện tại.")
         }
         Section {
             Toggle("Tự khôi phục từ tiếng Anh", isOn: $options.custom.spelling)

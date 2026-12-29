@@ -3,21 +3,21 @@ import ServiceManagement
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general = "Chung"
-    case rules = "Kiểu gõ & Quy tắc"
+    case typing = "Kiểu gõ"
     case apps = "Ứng dụng"
     case macros = "Gõ tắt (Macro)"
     case shortcuts = "Phím tắt"
+    case system = "Hệ thống"
     case about = "Cập nhật & Giới thiệu"
 
     var id: Self { self }
     var symbol: String {
         switch self {
-        case .general: return "gearshape.fill"
-        case .rules: return "keyboard"
+        case .typing: return "keyboard"
         case .apps: return "square.grid.2x2.fill"
         case .macros: return "text.badge.plus"
         case .shortcuts: return "command"
+        case .system: return "gearshape.fill"
         case .about: return "info.circle.fill"
         }
     }
@@ -111,18 +111,21 @@ private struct SettingsContent: View {
 
     @ViewBuilder private func detail(_ scroll: ScrollViewProxy) -> some View {
         switch agent.section {
-        case .general:
-            Section("Bộ gõ") {
-                Toggle("Gõ Tiếng Việt mặc định", isOn: $agent.options.enabled)
-                LoginItem()
-                if !agent.trusted {
-                    Button("Cấp quyền Accessibility…", action: agent.requestTrust)
-                } else if !agent.running {
-                    Button("Thử bật lại bộ gõ", action: agent.checkTrust)
-                }
-                Text("Dùng bàn phím ABC. Bấm biểu tượng V/E trên thanh menu để đổi nhanh chế độ cho ứng dụng hiện tại.")
-                    .font(.callout).foregroundStyle(.secondary)
+        case .typing:
+            if !agent.trusted {
+                Button("Cấp quyền Accessibility…", action: agent.requestTrust)
+            } else if !agent.running {
+                Button("Thử bật lại bộ gõ", action: agent.checkTrust)
             }
+            TypingPanel(options: $agent.options)
+        case .apps:
+            AppsPanel(custom: $agent.options.custom)
+        case .macros:
+            MacroPanel(custom: $agent.options.custom, scroll: scroll)
+        case .shortcuts:
+            ShortcutPanel(options: $agent.options)
+        case .system:
+            Section("Đăng nhập") { LoginItem() }
             Section("Giao diện") {
                 Picker("Chủ đề", selection: $agent.options.appearance) {
                     Text("Hệ thống").tag(0)
@@ -130,14 +133,6 @@ private struct SettingsContent: View {
                     Text("Tối").tag(2)
                 }.pickerStyle(.segmented)
             }
-        case .rules:
-            RulesPanel(options: $agent.options)
-        case .apps:
-            AppsPanel(custom: $agent.options.custom)
-        case .macros:
-            MacroPanel(custom: $agent.options.custom, scroll: scroll)
-        case .shortcuts:
-            ShortcutPanel(options: $agent.options)
         case .about:
             Section("SKey \(Updater.version)") {
                 Text("Bộ gõ tiếng Việt cho macOS · Telex và VNI")

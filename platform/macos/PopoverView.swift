@@ -153,7 +153,7 @@ struct PopoverView: View {
                 }.disabled(updater.checking)
             }
             MenuRow(symbol: "gearshape", title: "Bảng điều khiển…", hint: "⌘,") {
-                agent.openSettings(.general)
+                agent.openSettings()
             }.keyboardShortcut(",", modifiers: .command)
             MenuRow(symbol: "power", title: "Thoát SKey", hint: "⌘Q") {
                 NSApp.terminate(nil)

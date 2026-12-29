@@ -105,7 +105,7 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
     private lazy var item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private var settings: NSWindow?
-    @Published var section: SettingsSection = .general
+    @Published var section: SettingsSection = .typing
     @Published private(set) var trusted = false
     @Published private(set) var running = false
     @Published private(set) var target = AppIdentity()
@@ -165,7 +165,7 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        openSettings(.general)
+        openSettings()
         return true
     }
 
@@ -186,9 +186,9 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
         NSApp.mainMenu = menu
     }
 
-    @objc private func showSettings() { openSettings(.general) }
+    @objc private func showSettings() { openSettings() }
 
-    func openSettings(_ page: SettingsSection) {
+    func openSettings(_ page: SettingsSection = .typing) {
         popover.performClose(nil)
         section = page
         if settings == nil { settings = makeSettingsWindow(agent: self) }
