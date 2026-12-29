@@ -16,7 +16,7 @@ using namespace ui;
 using namespace sk_win;
 constexpr wchar_t version[]=L"0.5.2";
 // The sidebar ends at side, pages start below strip and cards at inset.
-constexpr int width=794,height=560,side=216,strip=60;
+constexpr int width=794,height=600,side=216,strip=60;
 constexpr int inset=side+20,cardWidth=width-20-inset;
 // What SKey is for comes first, what Windows needs from it near the end.
 enum Page { TypingPage, AppsPage, MacrosPage, KeysPage, PreviewPage, SystemPage, AboutPage, AnyPage };
@@ -45,8 +45,6 @@ enum Command {
     ToggleHere, Quit, UseTSF, UseHook, AutoUpdate, InstallUpdate, StartWindows, RunAdmin,
     ToggleMacros, ToggleRemember, ToggleTheme, Vietnamese, English, AppRule
 };
-// What a lone w does is all that separates the three kinds of Telex.
-constexpr const wchar_t *examples[]={L"w → ư, tw → tư",L"a1 → á, d9 → đ",L"w → w, tw → tw",L"w → w, tw → tư"};
 constexpr const wchar_t *appModes[]={L"Theo mặc định",L"Luôn Việt",L"Luôn Anh",L"Loại trừ"};
 struct Placement {
     int x,y,w,h;
@@ -58,17 +56,17 @@ constexpr Placement layout[Count] = {
     {10,72,196,36,pages[0].name}, {10,112,196,36,pages[1].name}, {10,152,196,36,pages[2].name},
     {10,192,196,36,pages[3].name}, {10,232,196,36,pages[4].name}, {10,272,196,36,pages[5].name},
     {10,312,196,36,pages[6].name},
-    {236,64,160,44,L"Tiếng Việt",0,TypingPage}, {396,64,160,44,L"Tiếng Anh",0,TypingPage},
-    {570,64,102,44,L"Hook",UseHook,TypingPage}, {672,64,102,44,L"IME",UseTSF,TypingPage},
-    {236,122,134,60,L"Telex",SetTelex,TypingPage}, {370,122,135,60,L"VNI",SetVni,TypingPage},
-    {505,122,134,60,L"Simple Telex 1",SimpleOne,TypingPage}, {639,122,135,60,L"Simple Telex 2",SimpleTwo,TypingPage},
-    {490,232,268,40,L"Phím chuyển Việt / Anh",OpenPage+KeysPage,TypingPage},
-    {566,278,96,36,L"Hòa",0,TypingPage}, {662,278,96,36,L"Hoà",0,TypingPage},
-    {244,318,522,44,L"Tự khôi phục từ tiếng Anh",Spelling,TypingPage},
-    {244,362,522,44,L"Đặt dấu tự do",FreeTone,TypingPage},
-    {244,406,522,44,L"Cho phép F, J, W, Z làm phụ âm đầu",FJWZ,TypingPage},
-    {244,450,522,44,L"Hỗ trợ ô có gợi ý",Suggest,TypingPage},
-    {244,494,522,44,L"Sửa dấu từ vừa chốt",Resume,TypingPage},
+    {236,64,132,60,L"Tiếng Việt",0,TypingPage}, {368,64,132,60,L"Tiếng Anh",0,TypingPage},
+    {514,64,130,60,L"Hook",UseHook,TypingPage}, {644,64,130,60,L"IME",UseTSF,TypingPage},
+    {236,136,134,60,L"Telex",SetTelex,TypingPage}, {370,136,135,60,L"VNI",SetVni,TypingPage},
+    {505,136,134,60,L"Simple Telex 1",SimpleOne,TypingPage}, {639,136,135,60,L"Simple Telex 2",SimpleTwo,TypingPage},
+    {490,246,268,40,L"Phím chuyển Việt / Anh",OpenPage+KeysPage,TypingPage},
+    {566,296,96,36,L"Hòa",0,TypingPage}, {662,296,96,36,L"Hoà",0,TypingPage},
+    {244,338,522,48,L"Tự khôi phục từ tiếng Anh",Spelling,TypingPage},
+    {244,386,522,48,L"Đặt dấu tự do",FreeTone,TypingPage},
+    {244,434,522,48,L"Cho phép F, J, W, Z làm phụ âm đầu",FJWZ,TypingPage},
+    {244,482,522,48,L"Hỗ trợ ô có gợi ý",Suggest,TypingPage},
+    {244,530,522,48,L"Sửa dấu từ vừa chốt",Resume,TypingPage},
     {254,78,452,34,L"Gõ thử",0,PreviewPage},
     {722,74,40,40,L"Xóa nội dung gõ thử",0,PreviewPage},
     {244,98,522,48,L"Khởi động cùng Windows",StartWindows,SystemPage},
@@ -383,6 +381,28 @@ struct App {
         case SuggestSwitch: return prefs.autocomplete;
         case ResumeSwitch: return prefs.resume;
         default: return prefs.autoUpdate;
+        }
+    }
+    // What a choice means, in the keys of the active method. Checked against
+    // the engine by checkWindow.
+    const wchar_t *about(int id) const {
+        const bool vni=prefs.coreMethod()==SK_VNI;
+        switch (id) {
+        case HookMode: return L"Dùng được ngay";
+        case TsfMode: return L"Chọn ở Win + Space";
+        // What a lone w does is all that separates the three kinds of Telex.
+        case TelexMethod: return L"w → ư, tw → tư";
+        case VniMethod: return L"a1 → á, d9 → đ";
+        case SimpleOneMethod: return L"w → w, tw → tw";
+        case SimpleTwoMethod: return L"w → w, tw → tư";
+        case ChordButton: return L"Bấm vào phím để đổi";
+        case Traditional: return L"Vị trí dấu trong oa, oe, uy";
+        case SpellingSwitch: return vni?L"win11 vẫn là win11, không thành win1":L"text vẫn là text, không thành tẽt";
+        case FreeSwitch: return vni?L"Gõ dấu ở cuối từ cũng được: tie6ng1 → tiếng":L"Gõ dấu ở cuối từ cũng được: tieengs → tiếng";
+        case InitialsSwitch: return L"Coi zô, fá, wá là tiếng Việt, không trả về phím gốc";
+        case SuggestSwitch: return L"Gõ đúng dấu khi thanh địa chỉ tự điền sẵn chữ";
+        case ResumeSwitch: return L"Chỉ với IME: xóa dấu cách rồi gõ tiếp để đổi dấu";
+        default: return nullptr;
         }
     }
     void labels() const {
@@ -851,11 +871,11 @@ void App::scene(Paint &c) const {
         c.box(inset,y,cardWidth,rows*row,16,p.card);
         for (int i=1;i<rows;++i) c.divider(inset+16,y+i*row,cardWidth-32,p.line);
     };
-    auto label=[&](const wchar_t *text,int y,int h=48) { c.text(text,inset+16,y,300,h,14,p.ink); };
+    auto label=[&](const wchar_t *text,int y) { c.text(text,inset+16,y,300,48,14,p.ink); };
     if (page==TypingPage) {
-        group(L"Khi gõ",230,7,44);
-        label(layout[ChordButton].name,230,44);
-        label(L"Đặt dấu",274,44);
+        group(L"Khi gõ",242,7,48);
+        c.option(inset+16,242,48,layout[ChordButton].name,about(ChordButton),p);
+        c.option(inset+16,290,48,L"Đặt dấu",about(Traditional),p);
     } else if (page==SystemPage) {
         group(L"Windows",98,3,48);
         label(L"Chạy với quyền Admin",146);
@@ -887,7 +907,7 @@ void App::scene(Paint &c) const {
             {L"ă",L"aw",L"a8"}, {L"â",L"aa",L"a6"}, {L"ê",L"ee",L"e6"},
             {L"ô",L"oo",L"o6"}, {L"ơ",L"ow",L"o7"}, {L"ư",L"uw",L"u7"}
         };
-        c.box(inset,176,cardWidth,348,16,p.card);
+        c.box(inset,176,cardWidth,396,16,p.card);
         // The column of the active method reads first.
         const Ink telex=prefs.coreMethod()==SK_TELEX?p.ink:p.muted;
         const Ink vni=prefs.coreMethod()==SK_VNI?p.ink:p.muted;
@@ -899,10 +919,10 @@ void App::scene(Paint &c) const {
             c.divider(x+12,226,234,p.line);
             for (int i=0;i<6;++i) {
                 const auto &r=rows[col*6+i];
-                const int y=230+48*i;
-                c.text(r.output,x,y,86,48,18,p.ink,true,StringAlignmentCenter);
-                c.text(r.telex,x+86,y,86,48,15,telex,false,StringAlignmentCenter);
-                c.text(r.vni,x+172,y,86,48,15,vni,false,StringAlignmentCenter);
+                const int y=230+56*i;
+                c.text(r.output,x,y,86,56,18,p.ink,true,StringAlignmentCenter);
+                c.text(r.telex,x+86,y,86,56,15,telex,false,StringAlignmentCenter);
+                c.text(r.vni,x+172,y,86,56,15,vni,false,StringAlignmentCenter);
             }
         }
     }
@@ -918,13 +938,13 @@ void App::button(Paint &c,int id,UINT flags) const {
         c.symbol(pages[id].icon,20,17,16,id==page || hot?p.ink:p.muted);
         c.text(r.name,40,0,r.w-44,r.h-2,14,p.ink,id==page);
     } else if (switches(id)) {
-        c.text(r.name,8,0,440,r.h,14,p.ink);
+        c.option(8,0,r.h,r.name,about(id),p);
         c.toggle(r.w-48,r.h/2-11,p,on(id),hot,id==sliding?GetTickCount()-slideStart:slideDuration);
     } else if (track(id).count) {
         const auto group=track(id);
         const auto &from=layout[group.first],&to=layout[group.first+group.count-1];
         c.segment(r.x-from.x,to.x+to.w-from.x,r.w,r.h,r.name,
-                  group.first==TelexMethod?examples[id-TelexMethod]:nullptr,p,selected(id),hot,
+                  r.h==60?about(id):nullptr,p,selected(id),hot,
                   group.first==TypeVietnamese);
     } else if (pushes(id)) {
         const bool offer=id==CheckButton && !available.version.empty();
@@ -1376,11 +1396,11 @@ bool App::checkPanels() {
             const Shot shot(w,true);
             auto pixel=[&](int x,int y) { return shot.at(d.px(x),d.px(y)); };
             if (pixel(4,40)==pixel(30,40)) ok=false;
-            if (!d.keys() && (pixel(482,384)!=d.p.solid || pixel(23,300)!=d.p.field)) ok=false;
+            if (!d.keys() && (pixel(482,d.macroPage()?418:384)!=d.p.solid || pixel(23,300)!=d.p.field)) ok=false;
             // Light starts empty and shows the hint.
             if (!d.keys() && !late) {
                 bool cue=false;
-                for (int x=60;x<240;++x) if (pixel(x,267)!=d.p.field) cue=true;
+                for (int x=60;x<240;++x) if (pixel(x,284)!=d.p.field) cue=true;
                 if (!cue) ok=false;
             }
         }
@@ -1614,6 +1634,29 @@ bool App::checkWindow() {
             std::none_of(std::begin(layout),std::end(layout),
                          [&](const Placement &r) { return r.command==command; })) return false;
     }
+    // The examples on the first page are what the engine does.
+    auto typed=[&](int method,std::initializer_list<int> toggles,const wchar_t *keys,const wchar_t *shown) {
+        const auto before=prefs;
+        press(method);
+        for (int id:toggles) press(id);
+        press(PreviewPage);
+        press(Clear);
+        sendKeys(Sample,keys);
+        const auto result=value(child[Sample]);
+        press(Clear);
+        press(TypingPage);
+        prefs=before;
+        return result==shown;
+    };
+    if (!typed(TelexMethod,{},L"w tw ",L"ư tư ") || !typed(VniMethod,{},L"a1 d9 ",L"á đ ") ||
+        !typed(SimpleOneMethod,{},L"w tw ",L"w tw ") || !typed(SimpleTwoMethod,{},L"w tw ",L"w tư ") ||
+        !typed(TelexMethod,{},L"text ",L"text ") || !typed(TelexMethod,{SpellingSwitch},L"text ",L"tẽt ") ||
+        !typed(VniMethod,{},L"win11 ",L"win11 ") || !typed(VniMethod,{SpellingSwitch},L"win11 ",L"win1 ") ||
+        !typed(TelexMethod,{},L"tieengs ",L"tiếng ") || !typed(TelexMethod,{FreeSwitch},L"tieengs ",L"tieengs ") ||
+        !typed(VniMethod,{},L"tie6ng1 ",L"tiếng ") || !typed(VniMethod,{FreeSwitch},L"tie6ng1 ",L"tie6ng1 ") ||
+        !typed(TelexMethod,{},L"zoo fas ",L"zoo fas ") ||
+        !typed(TelexMethod,{InitialsSwitch},L"zoo fas was ",L"zô fá wá ") ||
+        !typed(VniMethod,{InitialsSwitch},L"zo6 fa1 wa1 ",L"zô fá wá ")) return false;
     if (!prefs.autoUpdate) return false;
     click(AutoUpdate);
     if (prefs.autoUpdate) return false;

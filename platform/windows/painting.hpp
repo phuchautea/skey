@@ -29,10 +29,10 @@ using Ink = ARGB;
 struct Palette {
     Ink panel,frame;           // canvas and sidebar: the desktop only tints them
     Ink solidPanel,solidFrame; // the same two without a system material
-    Ink rim;                   // light running along the window's edge
+    Ink rim;                   // hairline around a window
     Ink ink,muted,line;
     Ink card,hover,well;       // resting group, lit row, recessed track
-    Ink raised,lit,shade;      // control above a group, its top edge and its shadow
+    Ink raised,lit,shade;      // control above a group, its outline and its shadow
     Ink solid,onSolid;         // strongest element and what sits on it
     Ink idle,knob;             // a switch that is off
     Ink amber,danger;
@@ -299,22 +299,13 @@ struct Paint {
         g.TranslateTransform(REAL(x),REAL(y));
         g.ScaleTransform(zoom,zoom);
     }
-    // One flat pane whose only light is a hairline along the window's edge. A
-    // sidebar stands apart by brightness alone.
+    // One flat pane inside an even hairline. A sidebar stands apart by
+    // brightness alone.
     void canvas(int w,int h,const Palette &p,int side=0) {
         SolidBrush panel{Color(p.panel)},glass{Color(p.frame)};
         g.FillRectangle(&panel,side-!side,-1,w+2-side,h+2);
         if (side) g.FillRectangle(&glass,-1,-1,side+1,h+2);
-        // Brightest where light enters, faint along the sides, back at the far corner.
-        auto fade=[&](unsigned percent) { return Color((p.rim>>24)*percent/100<<24|(p.rim&0xffffff)); };
-        const Color colors[]={fade(100),fade(34),fade(16),fade(22),fade(62)};
-        const REAL stops[]={0,.28f,.55f,.8f,1};
-        LinearGradientBrush light(PointF(-1,-1),PointF(REAL(w+1),REAL(h+1)),colors[0],colors[4]);
-        light.SetInterpolationColors(colors,stops,5);
-        GraphicsPath path;
-        rounded(path,pixel/2,pixel/2,w-pixel,h-pixel,std::max(0.f,p.corner-pixel/2));
-        Pen pen(&light,pixel);
-        g.DrawPath(&pen,&path);
+        outline(0,0,w,h,p.corner,p.rim);
     }
     void divider(int x,int y,int w,Ink ink) {
         SolidBrush b{Color(ink)};
@@ -326,7 +317,7 @@ struct Paint {
         SolidBrush b{Color(ink)};
         g.FillPath(&b,&path);
     }
-    // A flat control with a lit edge and a hard, short shadow.
+    // A flat control with an outline and a hard, short shadow.
     void raised(int x,int y,int w,int h,int r,const Palette &p,Ink fill) {
         GraphicsPath path,cast;
         rounded(path,REAL(x),REAL(y),REAL(w),REAL(h),REAL(r));
@@ -338,7 +329,7 @@ struct Paint {
         g.FillPath(&shade,&cast);
         g.Restore(saved);
         g.FillPath(&face,&path);
-        edge(x,y,w,h,REAL(r),fill==p.solid?0x40ffffff:p.lit);
+        outline(x,y,w,h,REAL(r),fill==p.solid?0x40ffffff:p.lit);
     }
     void push(int w,int h,const wchar_t *label,const Palette &p,bool hot,bool enabled=true,
               bool primary=false,bool danger=false) {
@@ -356,6 +347,11 @@ struct Paint {
         if (on) raised(3,3,w-6,h-6,8,p,strong?p.solid:p.raised);
         text(label,0,hint?8:0,w,hint?24:h-1,14,on && strong?p.onSolid:on || hot?p.ink:p.muted,on,StringAlignmentCenter);
         if (hint) text(hint,0,31,w,20,12,p.muted,false,StringAlignmentCenter);
+    }
+    // The name of a setting over a few words on what it does.
+    void option(int x,int y,int h,const wchar_t *name,const wchar_t *hint,const Palette &p) {
+        text(name,x,hint?y+h/2-20:y,440,hint?22:h,14,p.ink);
+        if (hint) text(hint,x,y+h/2+1,440,18,12,p.muted);
     }
     void focus(int x,int y,int w,int h,int r,Ink ink) {
         GraphicsPath path;
@@ -429,7 +425,7 @@ struct Paint {
         pen.SetColor(Color(0xffffffff));
         g.DrawBeziers(&pen,mark,static_cast<INT>(std::size(mark)));
         g.Restore(saved);
-        edge(x,y,size,size,size*3.62f/grid,0x80ffffff);
+        outline(x,y,size,size,size*3.62f/grid,0x4dffffff);
     }
 private:
     void write(const wchar_t *s,Writer::Face face,int x,int y,int w,int h,int size,Ink ink,StringAlignment align,bool wrap) {
@@ -453,13 +449,11 @@ private:
         writer.draw(target,layout,left,top,area,ink);
         layout->Release();
     }
-    // One device pixel of light that fades towards the bottom.
-    void edge(int x,int y,int w,int h,REAL r,Ink lit) {
+    // One device pixel, the same all the way round.
+    void outline(int x,int y,int w,int h,REAL r,Ink ink) {
         GraphicsPath path;
-        rounded(path,x+pixel/2,y+pixel/2,w-pixel,h-pixel,r-pixel/2);
-        LinearGradientBrush light(PointF(0,REAL(y)-1),PointF(0,REAL(y+h)+1),
-                                  Color(lit),Color((lit>>24)/6<<24|(lit&0xffffff)));
-        Pen pen(&light,pixel);
+        rounded(path,x+pixel/2,y+pixel/2,w-pixel,h-pixel,std::max(0.f,r-pixel/2));
+        Pen pen(Color(ink),pixel);
         g.DrawPath(&pen,&path);
     }
 };
