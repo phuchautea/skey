@@ -521,7 +521,11 @@ struct App {
             held=true;
             clash=next && next==chord(recording==ChordButton?RestoreButton:ChordButton);
             InvalidateRect(child[recording],nullptr,FALSE);
-        } else if (!modifier(vk)) MessageBeep(MB_ICONWARNING);
+        } else {
+            held=clash=false;
+            InvalidateRect(child[recording],nullptr,FALSE);
+            if (!modifier(vk)) MessageBeep(MB_ICONWARNING);
+        }
     }
     void commit() {
         if (!held) return;
@@ -1834,6 +1838,13 @@ bool App::checkWindow() {
         !keys(ChordButton,{VK_ESCAPE}) || prefs.toggleKey!=VK_F8 ||
         !keys(RestoreButton,{VK_BACK}) || prefs.escape || !keys(RestoreButton,{VK_ESCAPE}) ||
         !prefs.escape || prefs.restoreKey!=VK_ESCAPE) return false;
+    // A key that cannot join the chord takes back what was held before it.
+    press(ChordButton);
+    capture(VK_F7);
+    capture(VK_MENU);
+    commit();
+    if (recording!=ChordButton || prefs.toggleKey!=VK_F8) return false;
+    record(-1);
     prefs.toggleKey=Preferences::defaultToggle;
     if (!prefs.saveShortcuts()) return false;
     press(GamesSwitch);
@@ -2053,9 +2064,10 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
             continue;
         }
         // A shortcut being recorded must not run. Undispatched, Alt + Space
-        // doesn't open the system menu either.
+        // doesn't open the system menu either. Alt + F4 still closes.
         if (app.recording>=0 && msg.hwnd==app.child[app.recording] && msg.message>=WM_KEYFIRST &&
-            msg.message<=WM_KEYLAST && msg.wParam!=VK_TAB) {
+            msg.message<=WM_KEYLAST && msg.wParam!=VK_TAB &&
+            !(msg.message==WM_SYSKEYDOWN && msg.wParam==VK_F4)) {
             modifierChord=0;
             if (msg.message==WM_KEYUP || msg.message==WM_SYSKEYUP) app.commit();
             else if ((msg.message==WM_KEYDOWN || msg.message==WM_SYSKEYDOWN) && !(msg.lParam&(1L<<30)))
