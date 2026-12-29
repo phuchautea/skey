@@ -1003,7 +1003,7 @@ void App::scene(Paint &c) const {
         c.box(inset,64,cardWidth,88,16,p.card);
         c.logo(inset+16,80,56);
         c.text((std::wstring(L"SKey ")+version).c_str(),inset+90,81,300,30,20,p.ink,true);
-        c.text(L"Bộ gõ tiếng Việt cho Windows · Telex và VNI",inset+91,109,420,24,14,p.muted);
+        c.text(L"Bộ gõ tiếng Việt cho Windows và macOS · Telex và VNI",inset+91,109,420,24,14,p.muted);
         group(L"Phiên bản",202,3,48);
         label(available.version.empty()?L"Kiểm tra bản mới":
               (L"Đã có "+available.label()).c_str(),250);

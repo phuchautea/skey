@@ -135,7 +135,7 @@ private struct SettingsContent: View {
             }
         case .about:
             Section("SKey \(Updater.version)") {
-                Text("Bộ gõ tiếng Việt cho macOS · Telex và VNI")
+                Text("Bộ gõ tiếng Việt cho Windows và macOS · Telex và VNI")
                 Link("Trang phát hành", destination: ReleaseInfo.releases)
             }
             Section("Phiên bản") {
