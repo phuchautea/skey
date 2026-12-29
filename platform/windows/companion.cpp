@@ -406,7 +406,7 @@ struct App {
         AppendMenuW(menu,MF_STRING|(prefs.autoUpdate?MF_CHECKED:0),AutoUpdate,L"Tự động kiểm tra cập nhật");
         AppendMenuW(menu,MF_STRING|(checking?MF_GRAYED:0),CheckUpdate,
                     checking?updateProgress():L"Kiểm tra cập nhật…");
-        AppendMenuW(menu,MF_STRING|MF_GRAYED,0,L"SKey 0.5.1");
+        AppendMenuW(menu,MF_STRING|MF_GRAYED,0,L"SKey 0.5.2");
         return menu;
     }
     void openPanel(Page target=Home) {
@@ -815,7 +815,7 @@ void App::paintFlyout(Paint &c) const {
         c.g.ReleaseHDC(dc);
     }
     c.text(L"SKey",49,0,50,54,17,p.ink,true);
-    c.text(L"0.5.1",101,1,80,54,13,p.muted);
+    c.text(L"0.5.2",101,1,80,54,13,p.muted);
     c.box(14,54,138,38,19,p.card,p.line);
     c.box(160,54,138,38,19,p.card,p.line);
     c.text(L"KIỂU GÕ",15,94,190,30,12,p.muted,true);
@@ -1617,7 +1617,7 @@ bool App::check() {
     if (!validChord(Preferences::defaultToggle) || validChord('A') ||
         !validChord(MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_SHIFT))) return false;
     if (versionStatus("v0.6.0")!=UpdateStatus::NewVersion ||
-        versionStatus("v0.5.1")!=UpdateStatus::Current ||
+        versionStatus("v0.5.2")!=UpdateStatus::Current ||
         versionStatus("v0.6.0-rc")!=UpdateStatus::Unavailable) return false;
     auto trayIcon=[&](Rule rule,WORD expected) {
         sample.apply(rule,false);
