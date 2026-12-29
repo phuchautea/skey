@@ -12,6 +12,8 @@ from resvg_py import svg_to_bytes
 
 OUT = Path(__file__).resolve().parents[1] / "platform" / "shared"
 TRAY = (16, 20, 24, 28, 32, 40, 48, 64)
+# Small, taskbar and large shell icons at 100, 125, 150 and 200 percent.
+APP = (16, 20, 24, 30, 32, 36, 40, 48, 64, 256)
 
 # A continuous corner with short straight sides on a 16-unit grid.
 CAP = ("M6 0H10C14.5 0 16 1.5 16 6V10C16 14.5 14.5 16 10 16"
@@ -42,7 +44,8 @@ def glyph(mark, size, ink):
 
 def glass(size):
     # Keep the full-size SKey artwork independent of the Windows tray.
-    rim = 0.18
+    # A rim below one device pixel breaks into steps around the corners.
+    rim = max(0.18, 16 / size)
     glow = f'<g opacity=".25" filter="url(#bloom)">{glyph("s", size, "#B6F4FF")}</g>'
     return f"""<defs>
     <linearGradient id="face" x2="0" y2="1">
@@ -123,7 +126,7 @@ def render(source, pixels):
 def main():
     for mark in ("v", "e", "off", "s"):
         name = "SKey" if mark == "s" else f"tray-{mark}"
-        sizes = TRAY + (128, 256) if mark == "s" else TRAY
+        sizes = APP if mark == "s" else TRAY
         frames = [render(svg(mark, n), n) for n in sizes]
         frames[-1].save(OUT / f"{name}.ico", sizes=[im.size for im in frames],
                         append_images=frames[:-1])

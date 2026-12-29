@@ -72,15 +72,17 @@ target_compile_definitions(skey_app PRIVATE
   $<$<BOOL:${SKEY_TSF_VNI}>:SKEY_TSF_VNI>)
 target_include_directories(skey_app PRIVATE ../shared)
 target_link_libraries(skey_app PRIVATE skey gdiplus gdi32 user32 ole32
-  shell32 comctl32 comdlg32 dwmapi uxtheme advapi32 winhttp uuid runtimeobject bcrypt wtsapi32)
+  shell32 comctl32 comdlg32 dwmapi advapi32 winhttp uuid runtimeobject bcrypt wtsapi32)
 set_target_properties(skey_app PROPERTIES OUTPUT_NAME SKey)
 if(MSVC)
   target_sources(skey_app PRIVATE companion.manifest)
   target_link_libraries(skey_app PRIVATE delayimp.lib)
   target_link_options(skey_app PRIVATE
     /DELAYLOAD:gdiplus.dll /DELAYLOAD:winhttp.dll /DELAYLOAD:comdlg32.dll
-    /DELAYLOAD:dwmapi.dll /DELAYLOAD:uxtheme.dll /DELAYLOAD:bcrypt.dll /DELAYLOAD:wtsapi32.dll)
+    /DELAYLOAD:dwmapi.dll /DELAYLOAD:bcrypt.dll /DELAYLOAD:wtsapi32.dll)
   target_compile_options(skey_app PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/W4;/permissive->" "$<$<COMPILE_LANGUAGE:RC>:/c65001>")
+  # The panel is cold code. The hook keeps the speed-first defaults.
+  set_property(SOURCE companion.cpp APPEND PROPERTY COMPILE_OPTIONS /Os)
 elseif(MINGW)
   target_compile_options(skey_app PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic>")
   # Cross-toolchains can expose only *-gcc-posix. Use the selected target

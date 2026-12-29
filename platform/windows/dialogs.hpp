@@ -1,15 +1,12 @@
 #pragma once
 #include "settings.hpp"
 #include "resources.h"
-#include "painting.hpp"
+#include "menu.hpp"
 #include <commdlg.h>
 #include <algorithm>
 
 namespace sk_win {
-inline bool confirmInstall(HWND parent,const ReleaseInfo &release) {
-    auto prompt=L"Đã tải và xác thực "+release.label()+L". Cài đặt ngay?";
-    return MessageBoxW(parent,prompt.c_str(),L"SKey",MB_YESNO|MB_ICONQUESTION)==IDYES;
-}
+inline bool darkTheme(unsigned theme) { return theme==2 || (!theme && ui::systemDark()); }
 
 inline std::wstring chordName(WORD chord) {
     if (!chord) return L"Không dùng";
@@ -90,39 +87,299 @@ inline bool writeText(const std::wstring &path,const std::wstring &text) {
     return false;
 }
 
-struct SettingsDialog {
-    int dialog;
-    Preferences &prefs;
-    std::wstring current;
-    bool dark;
-    WORD toggle,restoreKey;
-    std::wstring selected;
-    struct Row { std::wstring name,detail; };
-    std::vector<Row> rows;
+// A caption-less window with owner-drawn controls. Children repaint the
+// pixels of paint() below them, so every face can stay translucent.
+struct Dialog {
     struct Field {
         int id,x,y,w,h;
         const wchar_t *label;
         DWORD style=BS_OWNERDRAW;
         bool input() const { return id==I_NAME || id==I_VALUE || id==I_TOGGLE || id==I_RESTORE; }
-        bool pill() const { return id==I_ENABLE || id==I_OFF; }
+        bool native() const { return input() || id==I_LIST; }
     };
     std::vector<Field> fields{};
+    ui::Palette p{};
     HFONT font=nullptr;
     UINT dpi=96;
-    int hover=0,sliding=0,wheel=0;
-    DWORD started=0;
-    Rule choice=Automatic;
-    static constexpr int span=512;
-    bool keys() const { return dialog==D_SHORTCUTS; }
-    int height() const { return keys()?274:macroPage()?592:552; }
+    int hover=0;
+    bool dark;
+    explicit Dialog(bool darkMode) : dark(darkMode) {}
+    Dialog(const Dialog &)=delete;
+    Dialog &operator=(const Dialog &)=delete;
+    virtual ~Dialog() { if (font) DeleteObject(font); }
+
+    virtual int span() const=0;
+    virtual int height() const=0;
+    virtual void layout()=0;
+    // Return false after choosing the initial focus.
+    virtual bool init(HWND) { return true; }
+    virtual void paint(HWND w,ui::Paint &c) const=0;
+    // Draw a control that is not a plain button.
+    virtual bool face(const Field &,const DRAWITEMSTRUCT &,ui::Paint &) const { return false; }
+    virtual bool handle(HWND w,int id,int event)=0;
+    virtual bool message(HWND,UINT,WPARAM) { return false; }
+    virtual bool control(HWND,UINT,WPARAM) { return false; }
+
     int px(int n) const { return MulDiv(n,static_cast<int>(dpi),96); }
     float zoom() const { return float(dpi)/96.f; }
-    const ui::Palette &palette() const { return dark?ui::night:ui::day; }
-    void theme(HWND w) const {
-        ui::themeFrame(w,dark);
-        RedrawWindow(w,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
+    INT_PTR run(HWND parent) {
+        return DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(D_PANEL),parent,proc,
+                               reinterpret_cast<LPARAM>(this));
     }
-    void layout() {
+    void theme(HWND w) {
+        p=ui::dress(w,dark);
+        ui::repaint(w);
+    }
+    void position(HWND w,const RECT *suggested=nullptr) {
+        MONITORINFO info{};
+        info.cbSize=sizeof(info);
+        HWND owner=GetWindow(w,GW_OWNER);
+        GetMonitorInfoW(suggested?MonitorFromRect(suggested,MONITOR_DEFAULTTONEAREST):
+                        MonitorFromWindow(owner,MONITOR_DEFAULTTONEAREST),&info);
+        const RECT work=info.rcWork;
+        while (dpi>72 && (px(height())>work.bottom-work.top || px(span())>work.right-work.left)) dpi-=4;
+        RECT anchor=work;
+        if (owner && IsWindowVisible(owner) && !IsIconic(owner)) GetWindowRect(owner,&anchor);
+        int x=suggested?suggested->left:(anchor.left+anchor.right-px(span()))/2;
+        int y=suggested?suggested->top:(anchor.top+anchor.bottom-px(height()))/2;
+        x=std::max<int>(work.left,std::min<int>(x,work.right-px(span())));
+        y=std::max<int>(work.top,std::min<int>(y,work.bottom-px(height())));
+        SetWindowPos(w,nullptr,x,y,px(span()),px(height()),SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED);
+        HFONT next=CreateFontW(-px(14),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+        for (auto &f:fields) {
+            HWND child=GetDlgItem(w,f.id);
+            const int dx=f.input()?12:0,dy=f.input()?8:0;
+            // Round each list row once so fractional DPI never clips the fourth row.
+            const int h=f.id==I_LIST?4*px(34):px(f.h-2*dy);
+            MoveWindow(child,px(f.x+dx),px(f.y+dy),px(f.x+f.w-dx)-px(f.x+dx),h,FALSE);
+            SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(next),FALSE);
+            if (f.id==I_LIST) SendMessageW(child,LB_SETITEMHEIGHT,0,px(34));
+        }
+        if (font) DeleteObject(font);
+        font=next;
+        theme(w);
+    }
+    bool create(HWND w) {
+        SetDialogDpiChangeBehavior(w,DDC_DISABLE_ALL,DDC_DISABLE_ALL);
+        dpi=GetDpiForWindow(w);
+        layout();
+        for (auto &f:fields) {
+            auto cls=f.input()?L"Edit":f.id==I_LIST?L"ListBox":L"Button";
+            // GDI leaves alpha undefined. A layered child is always opaque.
+            HWND child=CreateWindowExW(f.native()?WS_EX_LAYERED:0,cls,f.input()?L"":f.label,
+                WS_CHILD|WS_VISIBLE|WS_TABSTOP|f.style,0,0,0,0,w,
+                reinterpret_cast<HMENU>(static_cast<INT_PTR>(f.id)),GetModuleHandleW(nullptr),nullptr);
+            if (!child || !SetWindowSubclass(child,subclass,f.id,reinterpret_cast<DWORD_PTR>(this))) {
+                EndDialog(w,-1);
+                return true;
+            }
+            if (f.native()) SetLayeredWindowAttributes(child,0,255,LWA_ALPHA);
+        }
+        position(w);
+        return init(w);
+    }
+    void draw(HWND w,const DRAWITEMSTRUCT &item) const {
+        const int id=static_cast<int>(item.CtlID);
+        for (auto &f:fields) if (f.id==id) {
+            ui::overlaid(item.hwndItem,item.hDC,item.rcItem,zoom(),[&](ui::Paint &c) { paint(w,c); },
+                         [&](ui::Paint &c) {
+                const bool down=(item.itemState&ODS_SELECTED)!=0;
+                const bool disabled=(item.itemState&ODS_DISABLED)!=0;
+                const bool hot=!disabled && (hover==id || down);
+                const bool primary=!disabled && id==(GetDlgItem(w,I_SAVE)?I_SAVE:IDOK);
+                int radius=9;
+                if (id==I_CLOSE) {
+                    radius=8;
+                    if (hot) c.box(2,2,36,36,radius,0xffc42b1c);
+                    c.symbol(ui::Glyph::Close,20,20,11,hot?0xffffffff:p.ink);
+                } else if (!face(f,item,c)) {
+                    const bool danger=id==I_DELETE && hot;
+                    if (disabled) c.box(0,1,f.w,f.h-3,radius,p.card);
+                    else c.raised(1,1,f.w-2,f.h-4,radius,p,primary?p.solid:p.raised);
+                    if (hot) c.box(1,1,f.w-2,f.h-4,radius,primary?0x1e808080:p.hover);
+                    c.text(f.label,0,0,f.w,f.h-2,14,primary?p.onSolid:disabled?p.muted:danger?p.danger:p.ink,
+                           primary,ui::StringAlignmentCenter);
+                }
+                if ((item.itemState&(ODS_FOCUS|ODS_NOFOCUSRECT))==ODS_FOCUS && !f.native())
+                    c.focus(1,1,f.w-2,f.h-(f.h==36?4:2),radius,primary?p.amber:p.ink);
+            });
+            return;
+        }
+    }
+    // Opaque wells behind the native controls, lit while they have the focus.
+    void wells(HWND w,ui::Paint &c,int labels) const {
+        for (auto &f:fields) if (f.input()) {
+            if (*f.label) c.text(f.label,labels,f.y,f.x-labels,36,14,p.ink);
+            c.box(f.x,f.y,f.w,f.h,9,p.field);
+            if (GetFocus()==GetDlgItem(w,f.id)) c.focus(f.x,f.y,f.w,f.h,9,p.muted);
+        }
+    }
+    static LRESULT CALLBACK subclass(HWND child,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data) {
+        auto &d=*reinterpret_cast<Dialog *>(data);
+        const bool native=id==I_LIST || id==I_VALUE || id==I_NAME || id==I_TOGGLE || id==I_RESTORE;
+        if (msg==WM_NCDESTROY) RemoveWindowSubclass(child,subclass,id);
+        if (msg==WM_SETFOCUS || msg==WM_KILLFOCUS) InvalidateRect(GetParent(child),nullptr,FALSE);
+        if (d.control(child,msg,wp)) return 0;
+        if (native) {
+            if (msg==WM_CONTEXTMENU && id!=I_LIST) {
+                ui::editMenu(child,lp,d.dark,d.dpi);
+                return 0;
+            }
+        } else {
+            if (msg==WM_ERASEBKGND) return TRUE;
+            // Owner-drawn buttons don't advertise a default push-button style.
+            if (msg==WM_GETDLGCODE && wp==VK_RETURN) return DLGC_WANTMESSAGE;
+            if (msg==WM_KEYDOWN && wp==VK_RETURN) {
+                SendMessageW(child,BM_CLICK,0,0);
+                return 0;
+            }
+            if (msg==WM_MOUSEMOVE && d.hover!=static_cast<int>(id)) {
+                d.hover=static_cast<int>(id);
+                TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,child,0};
+                TrackMouseEvent(&track);
+                InvalidateRect(child,nullptr,FALSE);
+            }
+            if (msg==WM_MOUSELEAVE) {
+                if (d.hover==static_cast<int>(id)) d.hover=0;
+                InvalidateRect(child,nullptr,FALSE);
+            }
+        }
+        return DefSubclassProc(child,msg,wp,lp);
+    }
+    static INT_PTR CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+        if (msg==WM_INITDIALOG) {
+            SetWindowLongPtrW(w,DWLP_USER,lp);
+            return reinterpret_cast<Dialog *>(lp)->create(w);
+        }
+        auto *d=reinterpret_cast<Dialog *>(GetWindowLongPtrW(w,DWLP_USER));
+        if (msg==WM_NCCALCSIZE) {
+            SetWindowLongPtrW(w,DWLP_MSGRESULT,0);
+            return TRUE;
+        }
+        if (msg==WM_NCACTIVATE) { // keep the live material while a menu or picker is up
+            SetWindowLongPtrW(w,DWLP_MSGRESULT,DefWindowProcW(w,msg,TRUE,lp));
+            return TRUE;
+        }
+        if (!d) return FALSE;
+        switch (msg) {
+        case WM_NCHITTEST: {
+            POINT pt{static_cast<short>(LOWORD(lp)),static_cast<short>(HIWORD(lp))};
+            ScreenToClient(w,&pt);
+            SetWindowLongPtrW(w,DWLP_MSGRESULT,pt.y<d->px(58) && pt.x<d->px(d->span()-56)?HTCAPTION:HTCLIENT);
+            return TRUE;
+        }
+        case WM_WINDOWPOSCHANGED: ui::revealed(w,lp); return FALSE;
+        case WM_ERASEBKGND: return TRUE;
+        case WM_PRINTCLIENT: case WM_PAINT: {
+            PAINTSTRUCT ps{};
+            HDC dc=msg==WM_PAINT?BeginPaint(w,&ps):reinterpret_cast<HDC>(wp);
+            RECT area{};
+            GetClientRect(w,&area);
+            ui::buffered(dc,area,d->zoom(),[&](ui::Paint &c){ d->paint(w,c); });
+            if (msg==WM_PAINT) EndPaint(w,&ps);
+            return TRUE;
+        }
+        case WM_DRAWITEM:
+            d->draw(w,*reinterpret_cast<DRAWITEMSTRUCT *>(lp));
+            return TRUE;
+        case WM_CTLCOLORSTATIC: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: {
+            HDC dc=reinterpret_cast<HDC>(wp);
+            const auto background=ui::flat(d->p.field,d->p.field);
+            SetTextColor(dc,ui::flat(d->p.ink,d->p.field));
+            SetBkColor(dc,background);
+            SetDCBrushColor(dc,background);
+            return reinterpret_cast<INT_PTR>(GetStockObject(DC_BRUSH));
+        }
+        case WM_DPICHANGED:
+            d->dpi=HIWORD(wp);
+            d->position(w,reinterpret_cast<RECT *>(lp));
+            return TRUE;
+        case WM_NCDESTROY:
+            SetWindowLongPtrW(w,DWLP_USER,0);
+            return FALSE;
+        case WM_SETTINGCHANGE:
+            d->dark=darkTheme(Preferences::read().theme);
+            d->theme(w);
+            return FALSE;
+        case WM_COMMAND: return d->handle(w,LOWORD(wp),HIWORD(wp));
+        default: return d->message(w,msg,wp);
+        }
+    }
+};
+
+// The app's MessageBoxW: a plain message, a warning, or a question whose
+// button names the action. A careful question starts on the way out.
+struct Notice : Dialog {
+    enum Tone { Info,Warning,Question,Careful };
+    const std::wstring &body;
+    Tone tone;
+    const wchar_t *action;
+    int lines=20;
+    Notice(const std::wstring &text,Tone kind,const wchar_t *verb=L"OK")
+        : Dialog(darkTheme(Preferences::read().theme)), body(text), tone(kind), action(verb) {}
+    int span() const override { return 368; }
+    int height() const override { return 54+lines+76; }
+    void layout() override {
+        int wide=96;
+        if (ui::ensureGdiPlus()) {
+            ui::Bitmap scratch(1,1,PixelFormat32bppPARGB);
+            ui::Paint c(scratch,1);
+            lines=std::max<int>(20,c.measure(body.c_str(),14,false,span()-48).cy);
+            wide=std::max<int>(wide,c.measure(action,14,true).cx+36);
+        }
+        const int foot=height()-56;
+        if (tone>=Question) fields.push_back({IDCANCEL,span()-24-wide-10-96,foot,96,36,L"Hủy"});
+        fields.push_back({IDOK,span()-24-wide,foot,wide,36,action});
+        fields.push_back({I_CLOSE,span()-54,10,40,40,L"Đóng"});
+    }
+    bool init(HWND w) override {
+        SetWindowTextW(w,(L"SKey · "+body).c_str()); // announced by screen readers
+        if (tone==Warning) MessageBeep(MB_ICONWARNING);
+        SetFocus(GetDlgItem(w,tone==Careful?IDCANCEL:IDOK));
+        return false;
+    }
+    void paint(HWND,ui::Paint &c) const override {
+        c.canvas(span(),height(),p);
+        if (tone==Warning) c.symbol(ui::Glyph::Alert,33,30,18,p.amber);
+        else c.logo(24,20,20);
+        c.text(L"SKey",54,10,200,40,15,p.ink,true);
+        c.text(body.c_str(),24,54,span()-48,lines+4,14,p.ink,false,ui::StringAlignmentNear,true);
+    }
+    bool handle(HWND w,int id,int) override {
+        if (id!=IDOK && id!=IDCANCEL && id!=I_CLOSE) return false;
+        EndDialog(w,id==IDOK?IDOK:IDCANCEL);
+        return true;
+    }
+};
+inline void inform(HWND parent,const std::wstring &text) { Notice(text,Notice::Info).run(parent); }
+inline void warn(HWND parent,const std::wstring &text) { Notice(text,Notice::Warning).run(parent); }
+inline bool ask(HWND parent,const std::wstring &text,const wchar_t *action,bool careful=false) {
+    return Notice(text,careful?Notice::Careful:Notice::Question,action).run(parent)==IDOK;
+}
+
+enum class Panel { Apps, Macros, Shortcuts };
+struct SettingsDialog : Dialog {
+    Panel panel;
+    Preferences &prefs;
+    std::wstring current;
+    WORD toggle,restoreKey;
+    std::wstring selected;
+    struct Row { std::wstring name,detail; };
+    std::vector<Row> rows;
+    int sliding=0,wheel=0;
+    DWORD started=0;
+    Rule choice=Automatic;
+    SettingsDialog(Panel kind,Preferences &settings,std::wstring app,bool darkMode)
+        : Dialog(darkMode), panel(kind), prefs(settings), current(std::move(app)),
+          toggle(settings.toggleKey), restoreKey(settings.escape?settings.restoreKey:WORD(0)) {}
+    static bool pill(int id) { return id==I_ENABLE || id==I_OFF; }
+    bool keys() const { return panel==Panel::Shortcuts; }
+    bool macroPage() const { return panel==Panel::Macros; }
+    int span() const override { return 512; }
+    int height() const override { return keys()?274:macroPage()?592:552; }
+    const wchar_t *title() const { return keys()?L"Phím tắt":macroPage()?L"Gõ tắt":L"Ứng dụng"; }
+    void layout() override {
         const int footer=height()-56;
         if (keys()) {
             fields={
@@ -153,167 +410,89 @@ struct SettingsDialog {
         fields.push_back({IDOK,398,footer,94,36,keys()?L"Lưu":L"Xong"});
         fields.push_back({I_CLOSE,456,10,40,40,L"Đóng"});
     }
-    void position(HWND w,const RECT *suggested=nullptr) {
-        MONITORINFO info{};
-        info.cbSize=sizeof(info);
-        HWND owner=GetWindow(w,GW_OWNER);
-        GetMonitorInfoW(suggested?MonitorFromRect(suggested,MONITOR_DEFAULTTONEAREST):
-                        MonitorFromWindow(owner,MONITOR_DEFAULTTONEAREST),&info);
-        const RECT work=info.rcWork;
-        while (dpi>72 && (px(height())>work.bottom-work.top || px(span)>work.right-work.left)) dpi-=4;
-        RECT anchor=work;
-        if (owner) GetWindowRect(owner,&anchor);
-        int x=suggested?suggested->left:(anchor.left+anchor.right-px(span))/2;
-        int y=suggested?suggested->top:(anchor.top+anchor.bottom-px(height()))/2;
-        x=std::max<int>(work.left,std::min<int>(x,work.right-px(span)));
-        y=std::max<int>(work.top,std::min<int>(y,work.bottom-px(height())));
-        SetWindowPos(w,nullptr,x,y,px(span),px(height()),SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED);
-        HFONT next=CreateFontW(-px(14),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-        for (auto &f:fields) {
-            HWND child=GetDlgItem(w,f.id);
-            const int dx=f.input()?10:0,dy=f.input()?8:0;
-            // Round each list row once so fractional DPI never clips the fourth row.
-            const int h=f.id==I_LIST?4*px(34):px(f.h-2*dy);
-            MoveWindow(child,px(f.x+dx),px(f.y+dy),px(f.x+f.w-dx)-px(f.x+dx),h,FALSE);
-            SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(next),FALSE);
-            if (f.id==I_LIST) SendMessageW(child,LB_SETITEMHEIGHT,0,px(34));
-        }
-        if (font) DeleteObject(font);
-        font=next;
-        theme(w);
-    }
-    void paint(HWND w,ui::Paint &c) const {
-        const auto &p=palette();
-        wchar_t title[64]{};
-        GetWindowTextW(w,title,64);
-        c.icon(keys()?ui::Glyph::Type:macroPage()?ui::Glyph::Flash:ui::Glyph::Apps,20,18,p.blue);
-        c.text(title,54,0,380,60,20,p.ink,true);
+    void paint(HWND w,ui::Paint &c) const override {
+        c.canvas(span(),height(),p);
+        c.symbol(keys()?ui::Glyph::Keys:macroPage()?ui::Glyph::Flash:ui::Glyph::Apps,32,30,18,p.ink);
+        c.text(title(),54,0,380,60,18,p.ink,true);
         if (keys()) {
-            c.text(L"Chọn một ô và nhấn tổ hợp phím. Nhấn Backspace để xóa.",20,46,472,30,14,p.muted);
-            c.box(20,84,472,116,12,p.card,p.line);
+            c.text(L"Chọn một ô và nhấn tổ hợp phím. Nhấn Backspace để xóa.",22,46,470,30,14,p.muted);
+            c.box(20,84,472,116,14,p.card);
             c.divider(34,142,444,p.line);
         } else {
-            c.box(20,58,472,102,12,p.card,p.line);
+            c.box(20,58,472,102,14,p.card);
             c.divider(36,109,440,p.line);
-            c.box(20,174,472,148,12,p.card,GetFocus()==GetDlgItem(w,I_LIST)?p.blue:p.line);
+            c.box(20,174,472,148,14,p.field);
+            if (GetFocus()==GetDlgItem(w,I_LIST)) c.focus(20,174,472,148,14,p.muted);
             c.text(macroPage()?L"Nhấn phím cách để bung từ viết tắt.":
-                   L"Quy tắc thủ công ưu tiên hơn chế độ tự động.",20,height()-56,368,36,13,p.muted);
+                   L"Quy tắc thủ công ưu tiên hơn chế độ tự động.",22,height()-56,366,34,13,p.muted);
         }
-        for (auto &f:fields) if (f.input()) {
-            const int x=keys()?34:20;
-            c.text(f.label,x,f.y,f.x-x,36,14,p.ink);
-            c.box(f.x,f.y,f.w,f.h,8,keys()?p.group:p.card,
-                  GetFocus()==GetDlgItem(w,f.id)?p.blue:p.line);
-        }
+        wells(w,c,keys()?36:22);
     }
-    void draw(const DRAWITEMSTRUCT &item) const {
-        const auto &p=palette();
-        const int id=static_cast<int>(item.CtlID);
-        for (auto &f:fields) if (f.id==id) {
-            const bool list=id==I_LIST;
-            ui::buffered(item.hDC,item.rcItem,zoom(),list||f.pill()?p.card:p.paper,[&](ui::Paint &c) {
-                const bool down=(item.itemState&ODS_SELECTED)!=0;
-                const bool disabled=(item.itemState&ODS_DISABLED)!=0;
-                const bool hot=!disabled && (hover==id || down);
-                const auto contrast=dark?p.paper:p.card;
-                if (list) {
-                    if (item.itemID>=rows.size()) return;
-                    const auto &row=rows[item.itemID];
-                    if (down) {
-                        c.box(0,1,460,32,7,p.group);
-                        c.box(0,9,3,16,1,p.blue);
-                    }
-                    c.text(row.name.c_str(),10,0,190,34,14,down?p.blue:p.ink,true);
-                    c.text(row.detail.c_str(),208,0,242,34,14,p.muted);
-                    return;
-                }
-                if (id==I_CLOSE) {
-                    if (hot) c.box(2,2,36,36,8,0xc42b1c);
-                    c.icon(ui::Glyph::Cross,8,8,hot?0xffffff:p.ink);
-                } else if (f.pill()) {
-                    const bool on=id==I_ENABLE?(macroPage()?prefs.macros:prefs.remember):
-                                               (macroPage()?prefs.macrosOff:prefs.games);
-                    c.text(f.label,8,0,380,44,14,p.ink);
-                    c.toggle(404,10,p,dark,on,hot,id==sliding?GetTickCount()-started:ui::slideDuration);
-                } else if (id>=I_RULE) {
-                    const bool on=id==I_RULE+static_cast<int>(choice);
-                    c.box(-(id-I_RULE)*118,0,472,40,20,p.group,p.line);
-                    if (on || hot) c.box(3,3,112,34,17,on?p.selected:p.line);
-                    c.text(f.label,0,0,118,40,14,on?p.blue:p.muted,on,ui::StringAlignmentCenter);
-                } else {
-                    const bool primary=id==IDOK || id==I_SAVE;
-                    const bool danger=id==I_DELETE && hot;
-                    const auto fill=disabled?p.group:danger?(dark?0x472b30u:0xffe5e5u):
-                                    primary?p.action:hot?p.group:p.card;
-                    c.box(0,0,f.w,f.h,8,fill,primary&&!disabled?0:p.line);
-                    if (hot && primary) c.focus(f.w,f.h,contrast);
-                    const auto ink=disabled?p.muted:danger?(dark?0xffaba5u:0xb42318u):primary?contrast:p.ink;
-                    c.text(f.label,0,0,f.w,f.h,14,ink,primary,ui::StringAlignmentCenter);
-                }
-                if ((item.itemState&(ODS_FOCUS|ODS_NOFOCUSRECT))==ODS_FOCUS)
-                    c.focus(f.w,f.h,id==IDOK||id==I_SAVE?contrast:p.blue);
-            });
-            break;
+    bool face(const Field &f,const DRAWITEMSTRUCT &item,ui::Paint &c) const override {
+        const bool down=(item.itemState&ODS_SELECTED)!=0;
+        const bool hot=hover==f.id || down;
+        if (f.id==I_LIST) {
+            if (item.itemID>=rows.size()) return true;
+            const auto &row=rows[item.itemID];
+            if (down) c.box(0,1,460,32,8,p.raised);
+            c.text(row.name.c_str(),12,0,188,34,14,p.ink,down);
+            c.text(row.detail.c_str(),208,0,240,34,14,p.muted);
+            return true;
         }
+        if (pill(f.id)) {
+            const bool on=f.id==I_ENABLE?(macroPage()?prefs.macros:prefs.remember):
+                                         (macroPage()?prefs.macrosOff:prefs.games);
+            c.text(f.label,8,0,380,44,14,p.ink);
+            c.toggle(408,11,p,on,hot,f.id==sliding?GetTickCount()-started:ui::slideDuration);
+            return true;
+        }
+        if (f.id<I_RULE) return false;
+        const bool on=f.id==I_RULE+static_cast<int>(choice);
+        c.box(-(f.id-I_RULE)*118,0,472,40,11,p.well);
+        if (on) c.raised(3,3,112,34,8,p,p.raised);
+        c.text(f.label,0,0,118,40,14,on || hot?p.ink:p.muted,on,ui::StringAlignmentCenter);
+        return true;
     }
-    static LRESULT CALLBACK control(HWND child,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data) {
-        auto &d=*reinterpret_cast<SettingsDialog *>(data);
-        if (msg==WM_NCDESTROY) RemoveWindowSubclass(child,control,id);
-        if (msg==WM_SETFOCUS || msg==WM_KILLFOCUS) InvalidateRect(GetParent(child),nullptr,FALSE);
-        if (id==I_LIST || id==I_VALUE) {
-            if (msg==WM_MOUSEWHEEL) {
-                d.wheel+=GET_WHEEL_DELTA_WPARAM(wp);
-                const int lines=-3*(d.wheel/WHEEL_DELTA);
-                d.wheel%=WHEEL_DELTA;
-                if (id==I_VALUE) SendMessageW(child,EM_LINESCROLL,0,lines);
-                else {
-                    int top=static_cast<int>(SendMessageW(child,LB_GETTOPINDEX,0,0));
-                    top=std::max(0,std::min(top+lines,static_cast<int>(d.rows.size())-4));
-                    SendMessageW(child,LB_SETTOPINDEX,top,0);
-                }
-                return 0;
+    bool control(HWND child,UINT msg,WPARAM wp) override {
+        const int id=GetDlgCtrlID(child);
+        if (id!=I_LIST && id!=I_VALUE) return false;
+        if (msg==WM_MOUSEWHEEL) {
+            wheel+=GET_WHEEL_DELTA_WPARAM(wp);
+            const int lines=-3*(wheel/WHEEL_DELTA);
+            wheel%=WHEEL_DELTA;
+            if (id==I_VALUE) SendMessageW(child,EM_LINESCROLL,0,lines);
+            else {
+                int top=static_cast<int>(SendMessageW(child,LB_GETTOPINDEX,0,0));
+                top=std::max(0,std::min(top+lines,static_cast<int>(rows.size())-4));
+                SendMessageW(child,LB_SETTOPINDEX,top,0);
             }
-            if (id==I_LIST && d.rows.empty() && (msg==WM_PAINT || msg==WM_PRINTCLIENT)) {
-                PAINTSTRUCT ps{};
-                HDC dc=msg==WM_PAINT?BeginPaint(child,&ps):reinterpret_cast<HDC>(wp);
-                RECT area{};
-                GetClientRect(child,&area);
-                const auto &p=d.palette();
-                ui::buffered(dc,area,d.zoom(),p.card,[&](ui::Paint &c) {
-                    c.text(d.macroPage()?L"Chưa có mục gõ tắt nào":L"Chưa có quy tắc ứng dụng nào",
-                           0,0,460,136,14,p.muted,false,ui::StringAlignmentCenter);
-                });
-                if (msg==WM_PAINT) EndPaint(child,&ps);
-                return 0;
-            }
-        } else if (id!=I_NAME && id!=I_TOGGLE && id!=I_RESTORE) {
-            if (msg==WM_ERASEBKGND) return TRUE;
-            // Owner-drawn buttons don't advertise a default push-button style.
-            if (msg==WM_GETDLGCODE && wp==VK_RETURN) return DLGC_WANTMESSAGE;
-            if (msg==WM_KEYDOWN && wp==VK_RETURN) {
-                SendMessageW(child,BM_CLICK,0,0);
-                return 0;
-            }
-            if (msg==WM_MOUSEMOVE && d.hover!=static_cast<int>(id)) {
-                d.hover=static_cast<int>(id);
-                TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,child,0};
-                TrackMouseEvent(&track);
-                InvalidateRect(child,nullptr,FALSE);
-            }
-            if (msg==WM_MOUSELEAVE) {
-                if (d.hover==static_cast<int>(id)) d.hover=0;
-                InvalidateRect(child,nullptr,FALSE);
-            }
+            return true;
         }
-        return DefSubclassProc(child,msg,wp,lp);
+        if (id!=I_LIST || !rows.empty() || (msg!=WM_PAINT && msg!=WM_PRINTCLIENT)) return false;
+        PAINTSTRUCT ps{};
+        HDC dc=msg==WM_PAINT?BeginPaint(child,&ps):reinterpret_cast<HDC>(wp);
+        RECT area{};
+        GetClientRect(child,&area);
+        ui::buffered(dc,area,zoom(),[&](ui::Paint &c) {
+            c.g.Clear(ui::Color(p.field));
+            c.text(macroPage()?L"Chưa có mục gõ tắt nào":L"Chưa có quy tắc ứng dụng nào",
+                   0,0,460,136,14,p.muted,false,ui::StringAlignmentCenter);
+        });
+        if (msg==WM_PAINT) EndPaint(child,&ps);
+        return true;
+    }
+    bool message(HWND w,UINT msg,WPARAM wp) override {
+        if (msg!=WM_TIMER || wp!=1 || !sliding) return false;
+        InvalidateRect(GetDlgItem(w,sliding),nullptr,FALSE);
+        if (GetTickCount()-started>=ui::slideDuration) {
+            KillTimer(w,1);
+            sliding=0;
+        }
+        return true;
     }
     void choose(HWND w,Rule rule) {
         choice=rule;
         for (int i=0;i<4;++i) InvalidateRect(GetDlgItem(w,I_RULE+i),nullptr,FALSE);
-    }
-    static void warn(HWND w,const std::wstring &msg) {
-        MessageBoxW(w,msg.c_str(),L"SKey",MB_ICONWARNING);
     }
     static LRESULT CALLBACK capture(HWND w,UINT msg,WPARAM vk,LPARAM l,UINT_PTR id,DWORD_PTR data) {
         if (msg==WM_GETDLGCODE && vk!=VK_TAB && vk!=VK_RETURN) return DLGC_WANTALLKEYS;
@@ -329,7 +508,6 @@ struct SettingsDialog {
         if (msg==WM_NCDESTROY) RemoveWindowSubclass(w,capture,id);
         return DefSubclassProc(w,msg,vk,l);
     }
-    bool macroPage() const { return dialog==D_MACROS; }
     void load(HWND w) {
         rows.clear();
         SendDlgItemMessageW(w,I_LIST,LB_RESETCONTENT,0,0);
@@ -368,27 +546,15 @@ struct SettingsDialog {
         EnableWindow(GetDlgItem(w,I_DELETE),FALSE);
     }
     static inline constexpr const wchar_t *rules[]={L"Theo mặc định",L"Luôn Việt",L"Luôn Anh",L"Loại trừ"};
-    void init(HWND w) {
-        SetDialogDpiChangeBehavior(w,DDC_DISABLE_ALL,DDC_DISABLE_ALL);
-        layout();
-        for (auto &f:fields) {
-            auto cls=f.input()?L"Edit":f.id==I_LIST?L"ListBox":L"Button";
-            HWND child=CreateWindowExW(0,cls,f.input()?L"":f.label,WS_CHILD|WS_VISIBLE|WS_TABSTOP|f.style,
-                0,0,0,0,w,reinterpret_cast<HMENU>(static_cast<INT_PTR>(f.id)),GetModuleHandleW(nullptr),nullptr);
-            if (!child || !SetWindowSubclass(child,control,f.id,reinterpret_cast<DWORD_PTR>(this))) {
-                EndDialog(w,-1);
-                return;
-            }
-        }
-        dpi=GetDpiForWindow(w);
-        position(w);
+    bool init(HWND w) override {
+        SetWindowTextW(w,title());
         if (keys()) {
             for (int id : {I_TOGGLE,I_RESTORE}) {
                 auto *key=id==I_TOGGLE?&toggle:&restoreKey;
                 SetWindowSubclass(GetDlgItem(w,id),capture,id,reinterpret_cast<DWORD_PTR>(key));
                 SetDlgItemTextW(w,id,chordName(*key).c_str());
             }
-            return;
+            return true;
         }
         if (macroPage()) {
             prefs=Preferences::read(true);
@@ -402,6 +568,7 @@ struct SettingsDialog {
         }
         SendDlgItemMessageW(w,I_NAME,EM_LIMITTEXT,macroPage()?SK_CAPACITY:255,0);
         load(w);
+        return true;
     }
 
     void select(HWND w,const std::wstring &name) {
@@ -452,7 +619,7 @@ struct SettingsDialog {
         }
         auto prompt=L"Nhập "+std::to_wstring(staged.size())+
             L" mục? Các từ viết tắt trùng sẽ được thay thế.";
-        if (MessageBoxW(w,prompt.c_str(),L"SKey",MB_YESNO|MB_DEFBUTTON2)!=IDYES) return;
+        if (!ask(w,prompt,L"Nhập",true)) return;
         auto merged=*prefs.entries;
         for (auto &item:staged) merged[item.first]=std::move(item.second);
         if (!prefs.replaceMacros(std::move(merged))) { warn(w,L"Không lưu được bảng gõ tắt. Giới hạn 4.096 mục và 1 MiB."); return; }
@@ -465,8 +632,7 @@ struct SettingsDialog {
         if (erase && (selected.empty() || selected!=name)) {
             warn(w,L"Chọn lại mục cần xóa."); return;
         }
-        if (erase && MessageBoxW(w,(L"Xóa "+name+L"?").c_str(),L"SKey",
-                                  MB_YESNO|MB_DEFBUTTON2)!=IDYES) return;
+        if (erase && !ask(w,L"Xóa "+name+L"?",L"Xóa",true)) return;
         if (macroPage()) {
             wchar_t rawValue[2049]{};
             GetDlgItemTextW(w,I_VALUE,rawValue,2049);
@@ -477,8 +643,8 @@ struct SettingsDialog {
                 return;
             }
             auto entries=*prefs.entries;
-            if (selected!=name && entries.count(name) && MessageBoxW(w,L"Thay thế từ viết tắt đã có?",
-                L"SKey",MB_YESNO|MB_DEFBUTTON2)!=IDYES) return;
+            if (selected!=name && entries.count(name) &&
+                !ask(w,L"Thay thế từ viết tắt đã có?",L"Thay thế",true)) return;
             if (!selected.empty()) entries.erase(selected);
             if (!erase) entries[name]=value;
             if (!prefs.replaceMacros(std::move(entries))) { warn(w,L"Không lưu được bảng gõ tắt. Giới hạn 4.096 mục và 1 MiB."); return; }
@@ -492,10 +658,10 @@ struct SettingsDialog {
         }
         load(w);
     }
-    bool handle(HWND w,int id,int event) {
+    bool handle(HWND w,int id,int event) override {
         if (id==I_CLOSE) id=IDCANCEL;
         if (id==IDOK || id==IDCANCEL) {
-            if (id==IDOK && dialog==D_SHORTCUTS) {
+            if (id==IDOK && keys()) {
                 if (toggle && toggle==restoreKey) {
                     warn(w,L"Chọn hai phím khác nhau."); return true;
                 }
@@ -550,73 +716,6 @@ struct SettingsDialog {
         default: return false;
         }
         return true;
-    }
-    static INT_PTR CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
-        if (msg==WM_INITDIALOG) {
-            SetWindowLongPtrW(w,DWLP_USER,lp);
-            reinterpret_cast<SettingsDialog *>(lp)->init(w);
-            return TRUE;
-        }
-        auto *d=reinterpret_cast<SettingsDialog *>(GetWindowLongPtrW(w,DWLP_USER));
-        if (msg==WM_NCCALCSIZE) {
-            SetWindowLongPtrW(w,DWLP_MSGRESULT,0);
-            return TRUE;
-        }
-        if (!d) return FALSE;
-        switch (msg) {
-        case WM_NCHITTEST: {
-            POINT pt{static_cast<short>(LOWORD(lp)),static_cast<short>(HIWORD(lp))};
-            ScreenToClient(w,&pt);
-            SetWindowLongPtrW(w,DWLP_MSGRESULT,pt.y<d->px(58) && pt.x<d->px(456)?HTCAPTION:HTCLIENT);
-            return TRUE;
-        }
-        case WM_ERASEBKGND: return TRUE;
-        case WM_PRINTCLIENT: case WM_PAINT: {
-            PAINTSTRUCT ps{};
-            HDC dc=msg==WM_PAINT?BeginPaint(w,&ps):reinterpret_cast<HDC>(wp);
-            RECT area{};
-            GetClientRect(w,&area);
-            ui::buffered(dc,area,d->zoom(),d->palette().paper,[&](ui::Paint &c){ d->paint(w,c); });
-            if (msg==WM_PAINT) EndPaint(w,&ps);
-            return TRUE;
-        }
-        case WM_DRAWITEM:
-            d->draw(*reinterpret_cast<DRAWITEMSTRUCT *>(lp));
-            return TRUE;
-        case WM_CTLCOLORSTATIC: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: {
-            const auto &p=d->palette();
-            HDC dc=reinterpret_cast<HDC>(wp);
-            const auto background=ui::rgb(d->keys()?p.group:p.card);
-            SetTextColor(dc,ui::rgb(p.ink));
-            SetBkColor(dc,background);
-            SetDCBrushColor(dc,background);
-            return reinterpret_cast<INT_PTR>(GetStockObject(DC_BRUSH));
-        }
-        case WM_TIMER:
-            if (wp!=1 || !d->sliding) return FALSE;
-            InvalidateRect(GetDlgItem(w,d->sliding),nullptr,FALSE);
-            if (GetTickCount()-d->started>=ui::slideDuration) {
-                KillTimer(w,1);
-                d->sliding=0;
-            }
-            return TRUE;
-        case WM_DPICHANGED:
-            d->dpi=HIWORD(wp);
-            d->position(w,reinterpret_cast<RECT *>(lp));
-            return TRUE;
-        case WM_NCDESTROY:
-            if (d->font) DeleteObject(d->font);
-            SetWindowLongPtrW(w,DWLP_USER,0);
-            return FALSE;
-        case WM_SETTINGCHANGE:
-            if (!d->prefs.theme) {
-                d->dark=ui::systemDark();
-                d->theme(w);
-            }
-            return FALSE;
-        case WM_COMMAND: return d->handle(w,LOWORD(wp),HIWORD(wp));
-        default: return FALSE;
-        }
     }
 };
 }
