@@ -64,6 +64,21 @@ int main(void)
     int ok = sk_host_step(english ? 0 : &initial, tracking ? &m : 0, key, flags, matches, &out);
     assert(ok && called == !english);
     assert(out.word.action == (english ? SK_PASS : word.action));
+    /* Macro tracking must preserve the word plan, even when a cancelled
+     * modifier makes the display shorter than the physical trigger. */
+    unsigned i = nondet_u8();
+    if (!english) {
+        assert(out.word.next.literal == word.next.literal);
+        assert(out.word.next.length == word.next.length);
+        assert(out.word.next.raw_length == word.next.raw_length);
+        assert(out.word.edit.erase_count == word.edit.erase_count);
+        assert(out.word.edit.insert_count == word.edit.insert_count);
+        if (i < SK_CAPACITY) {
+            assert(out.word.next.text[i] == word.next.text[i]);
+            assert(out.word.next.raw[i] == word.next.raw[i]);
+            assert(out.word.edit.insert[i] == word.edit.insert[i]);
+        }
+    }
     const sk_macro *p = &out.macro;
     assert(p->key_length <= SK_CAPACITY && !p->keys[p->key_length]);
     assert(p->prefix_length <= SK_CAPACITY);
@@ -86,7 +101,6 @@ int main(void)
         assert(p->blocked);
         return 0;
     }
-    unsigned i = nondet_u8();
     assert(p->key_length == m.key_length + 1 && p->keys[m.key_length] == (char)key);
     if (i < m.key_length) assert(p->keys[i] == m.keys[i]);
     if (i < m.prefix_length) assert(p->prefix[i] == m.prefix[i]);

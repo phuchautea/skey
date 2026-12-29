@@ -3,6 +3,10 @@ import subprocess
 import sys
 
 cases = [
+    ('--no-spell --no-restore', 'texxt wwe dddo text', 'text we do tẽt'),
+    ('--no-spell', 'texxt wwe dddo', 'text we do'),
+    ('--no-restore', 'texxt wwe dddo', 'text we do'),
+    ('--vni', 'a112 a11e d99o', 'a12 a1e d9o'),
     ('', 'W w tw thw tws aw uw ow uow []{}', 'Ư ư tư thư tứ ă ư ơ ươ []{}'),
     ('--simple1', 'W w tw thw tws aw uw ow uow []{}', 'W w tw thw tws ă ư ơ ươ []{}'),
     ('--simple2', 'W w tw thw tws aw uw ow uow []{}', 'W w tư thư tứ ă ư ơ ươ []{}'),

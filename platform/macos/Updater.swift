@@ -240,6 +240,7 @@ final class Updater: ObservableObject {
                 created = true
                 let pkg = try await Package.prepare(release, in: directory)
                 guard NSWorkspace.shared.open(pkg) else { throw UpdateError.open }
+                NSApp.terminate(nil)
             } catch {
                 if created { try? fm.removeItem(at: directory) }
                 let alert = NSAlert(error: error)

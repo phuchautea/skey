@@ -43,12 +43,19 @@ static void boundaries(void)
     sk_transition t = replay(&e, 's');
     CHECK(t.edit.erase_count == 1 && t.edit.insert_count == 1 && t.edit.insert[0] == 0xe1);
     CHECK(replay(&e, 0x1f680).action == SK_COMMIT);
+    for (unsigned i = 0; i < SK_CAPACITY; ++i) replay(&e, 'b');
+    CHECK(replay(&e, SK_BACKSPACE).action == SK_EDIT && e.used == SK_CAPACITY - 1);
+    CHECK(replay(&e, ' ').action == SK_COMMIT);
+
+    /* dadad cancels the stroke, leaving dâd. Capacity counts raw keys. */
     for (unsigned i = 0; i < SK_CAPACITY/2; ++i) {
         replay(&e, 'd');
         replay(&e, 'a');
     }
+    CHECK(e.state.raw_length == SK_CAPACITY && e.used == SK_CAPACITY - 2);
+    CHECK(e.screen[0] == 'd' && e.screen[1] == 0xe2 && e.screen[2] == 'd');
     CHECK(replay(&e, SK_BACKSPACE).action == SK_EDIT);
-    CHECK(e.used == SK_CAPACITY - 1);
+    CHECK(e.used == SK_CAPACITY - 3 && e.state.raw_length == e.used);
     CHECK(replay(&e, SK_ESCAPE).action == SK_EDIT);
     CHECK(replay(&e, '\n').action == SK_COMMIT);
 
@@ -66,6 +73,26 @@ static void boundaries(void)
     replay(&other, 'a');
     replay(&other, '1');
     CHECK(other.screen[0] == 0xe1 && e.screen[0] == 's');
+}
+
+static void cancellation(void)
+{
+    const char *raw[] = {"texxt", "wwe", "dddo"};
+    const char *shown[] = {"text", "we", "do"};
+    for (unsigned i = 0; i < sizeof raw / sizeof *raw; ++i) {
+        editor e = {0};
+        const char *p = raw[i];
+        while (p[1]) replay(&e, (uint8_t)*p++);
+        CHECK(e.state.literal == SK_CANCELLED);
+        sk_transition t = replay(&e, (uint8_t)*p);
+        CHECK(t.action == SK_EDIT && !t.edit.erase_count && t.edit.insert_count == 1);
+        CHECK(t.edit.insert[0] == (uint8_t)*p && e.state.literal == SK_PLAIN);
+        CHECK(e.used == strlen(shown[i]) && e.state.raw_length == strlen(raw[i]));
+        for (unsigned j = 0; j < e.used; ++j) CHECK(e.screen[j] == (uint8_t)shown[i][j]);
+        CHECK(replay(&e, SK_ESCAPE).action == SK_EDIT);
+        for (unsigned j = 0; j < e.used; ++j) CHECK(e.screen[j] == (uint8_t)raw[i][j]);
+        CHECK(replay(&e, SK_ESCAPE).action == SK_COMMIT);
+    }
 }
 
 static void escape(void)
@@ -110,6 +137,7 @@ int main(void)
 {
     invalid();
     boundaries();
+    cancellation();
     escape();
     const char keys[] = "aawweeeioousfrxjzddAIOUqugntmhpc0123456789aou\b\033 .,\n";
     uint32_t seed = 15987;
