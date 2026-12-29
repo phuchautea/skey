@@ -18,15 +18,17 @@ struct RulesPanel: View {
                 Text("Hoà").tag(true)
             }.pickerStyle(.segmented)
         }
-        Section("Khi gõ") {
-            Toggle("Kiểm tra âm tiết", isOn: $options.custom.spell)
-            Toggle("Khôi phục phím gốc khi từ sai", isOn: $options.custom.restoreInvalid)
-                .disabled(!options.custom.spell)
+        Section {
+            Toggle("Tự khôi phục từ tiếng Anh", isOn: $options.custom.spelling)
             Toggle("Đặt dấu tự do", isOn: $options.custom.freeTone)
-            Toggle("Cho phép f, j, w, z làm phụ âm đầu", isOn: $options.custom.fjwz)
+            Toggle("Cho phép F, J, W, Z làm phụ âm đầu", isOn: $options.custom.fjwz)
+        } header: {
+            Text("Khi gõ")
+        } footer: {
+            Text("Tự trả phím gốc khi gõ từ tiếng Anh hoặc sai âm tiết tiếng Việt.")
         }
         Section("Tương thích") {
-            Toggle("Xử lý phần gợi ý được chọn khi đang gõ", isOn: $options.custom.autocomplete)
+            Toggle("Hỗ trợ ô có gợi ý", isOn: $options.custom.autocomplete)
             Text("Xóa phần gợi ý đang được chọn trước khi thay chữ. Không áp dụng trong cửa sổ dòng lệnh.")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -86,7 +88,7 @@ struct AppsPanel: View {
 
     var body: some View {
         Section("Tùy chọn") {
-            Toggle("Nhớ Việt / Anh theo từng ứng dụng", isOn: $custom.remember)
+            Toggle("Nhớ Việt / Anh theo ứng dụng", isOn: $custom.remember)
             Toggle("Tự loại trừ trò chơi", isOn: $custom.detectGames)
                 .help("Nhận diện qua danh mục Games của macOS hoặc đường dẫn cài Steam.")
             Text("Luôn Việt và Luôn Anh ưu tiên hơn quy tắc tự loại trừ trò chơi, máy ảo, trình mô phỏng và ứng dụng điều khiển từ xa. Loại trừ tắt cả gõ tắt và phím chuyển trong ứng dụng đó.")

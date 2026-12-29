@@ -29,6 +29,7 @@ struct Keyboard {
     Keyboard() {
         Preferences p;
         p.backend=InputBackend::Hook;
+        p.spelling=true; // off for a new account
         p.autocomplete=false;
         p.macros=true;
         p.entries=std::make_shared<Macros>(Macros{{L"xy",L"đ\U0001f600"},{L"tieengs1ba",L"ok"}});

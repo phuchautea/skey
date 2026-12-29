@@ -32,6 +32,14 @@ int main(void)
             if ((flags & 3) == 3 || ((mode & 1) && (flags & 3))) continue;
             editor e = {0};
             CHECK(sk_init_options(&e.state, (uint8_t)(mode & 1), (uint8_t)(mode >> 1)));
+            const char *cancel = e.state.method == SK_VNI ? "a11" : "ass";
+            for (const char *p = cancel; *p; ++p) replay_rules(&e, (uint8_t)*p, flags);
+            CHECK(e.state.literal == SK_CANCELLED && e.used == 2);
+            sk_transition t = replay_rules(&e, 'e', flags);
+            CHECK(t.action == SK_EDIT && !t.edit.erase_count && t.edit.insert_count == 1);
+            CHECK(e.state.literal == SK_PLAIN && e.used == 3 && e.state.raw_length == 4);
+            CHECK(e.screen[0] == 'a' && e.screen[1] == (uint8_t)cancel[1] && e.screen[2] == 'e');
+            CHECK(replay_rules(&e, ' ', flags).action == SK_COMMIT);
             for (unsigned i = 0; i < 16384; ++i) {
                 seed ^= seed << 13;
                 seed ^= seed >> 17;

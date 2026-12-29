@@ -77,8 +77,13 @@ struct Customization: Codable, Equatable {
     var modes: [String: AppMode] = [:]
     var remembered: [String: Bool] = [:]
     var simple = 0
-    var spell = true
-    var restoreInvalid = true
+    // Keep both persisted keys in sync behind one writable preference.
+    private var spell = true
+    private var restoreInvalid = true
+    var spelling: Bool {
+        get { spell }
+        set { spell = newValue; restoreInvalid = newValue }
+    }
     var freeTone = true
     var fjwz = false
     var autocomplete = true
@@ -98,14 +103,17 @@ struct KeyboardPreferences: Codable, Equatable {
     var modern = false
     var custom = Customization()
 
-    static let methods = ["Telex", "Simple Telex 1", "Simple Telex 2", "VNI"]
+    static let methods = ["Telex", "VNI", "Simple Telex 1", "Simple Telex 2"]
 
     var methodIndex: Int {
-        get { method == UInt8(SK_VNI) ? 3 : custom.simple }
+        get {
+            if method == UInt8(SK_VNI) { return 1 }
+            return custom.simple == 0 ? 0 : custom.simple + 1
+        }
         set {
             guard Self.methods.indices.contains(newValue) else { return }
-            method = UInt8(newValue == 3 ? SK_VNI : SK_TELEX)
-            custom.simple = newValue == 3 ? 0 : newValue
+            method = UInt8(newValue == 1 ? SK_VNI : SK_TELEX)
+            custom.simple = newValue < 2 ? 0 : newValue - 1
         }
     }
 
@@ -115,8 +123,7 @@ struct KeyboardPreferences: Codable, Equatable {
             if custom.simple == 1 { bits |= SK_SIMPLE1 }
             if custom.simple == 2 { bits |= SK_SIMPLE2 }
         }
-        if !custom.spell { bits |= SK_NO_SPELL }
-        if !custom.restoreInvalid { bits |= SK_NO_RESTORE }
+        if !custom.spelling { bits |= SK_NO_SPELL | SK_NO_RESTORE }
         if !custom.freeTone { bits |= SK_STRICT }
         if custom.fjwz { bits |= SK_FJWZ }
         return UInt8(bits)
@@ -209,8 +216,9 @@ extension Customization {
         modes = try values.field(.modes, default: modes)
         remembered = try values.field(.remembered, default: remembered)
         simple = try values.field(.simple, default: simple)
-        spell = try values.field(.spell, default: spell)
-        restoreInvalid = try values.field(.restoreInvalid, default: restoreInvalid)
+        let check = try values.field(.spell, default: true)
+        let restoreWords = try values.field(.restoreInvalid, default: true)
+        spelling = check && restoreWords
         freeTone = try values.field(.freeTone, default: freeTone)
         fjwz = try values.field(.fjwz, default: fjwz)
         autocomplete = try values.field(.autocomplete, default: autocomplete)

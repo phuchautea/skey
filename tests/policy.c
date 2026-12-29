@@ -89,6 +89,12 @@ static void isolation(void)
     CHECK(!c.macro.blocked && !c.macro.key_length);
     type(&c, "ab");
     CHECK(press(&c, ' ', 1).lookup);
+
+    type(&c, "texxt");
+    p = press(&c, '1', 1);
+    CHECK(p.word.action == SK_COMMIT && !strcmp(c.macro.keys, "texxt1"));
+    const uint32_t displayed[] = {'t','e','x','t','1'};
+    CHECK(c.macro.prefix_length == 5 && !memcmp(c.macro.prefix, displayed, sizeof displayed));
 }
 
 static void tracking(void)

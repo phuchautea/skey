@@ -124,7 +124,7 @@ int main(void)
         if (s.text[j] != s.raw[j]) unchanged = 0;
     int finish = s.literal == SK_EXPLICIT || (s.literal == SK_PLAIN && unchanged);
     /* Only restoration consumes Escape. Explicit mode is already locked;
-     * plain text may still differ from raw under a no-restore policy. */
+     * plain text can retain a cancellation or an earlier composition. */
     if (k == SK_ESCAPE && (!s.length || finish)) {
         assert(t.action == (s.length ? SK_COMMIT : SK_PASS));
         assert(!edited && !checked_final && !checked_prefix && !composed);
@@ -170,15 +170,19 @@ int main(void)
     } else {
         assert(p->raw_length == s.raw_length + 1 && p->raw[s.raw_length] == k);
         if (i < s.raw_length) assert(p->raw[i] == s.raw[i]);
-        if (s.literal == SK_CANCELLED || (checked_prefix && !prefix_ok)) {
+        if (checked_prefix && !prefix_ok) {
             assert(p->literal == SK_PLAIN && p->length == p->raw_length);
             if (i < p->length) assert(p->text[i] == p->raw[i]);
         } else if (s.literal) {
-            assert(p->literal == s.literal && p->length == s.length + 1);
+            assert(p->literal == (s.literal == SK_CANCELLED ? SK_PLAIN : s.literal));
+            assert(p->length == s.length + 1);
             assert(p->text[s.length] == k);
             if (i < s.length) assert(p->text[i] == s.text[i]);
         } else {
-            assert(p->literal == candidate.literal && p->length == candidate.length);
+            int stroke = candidate.literal == SK_CANCELLED && s.method == SK_TELEX &&
+                         s.length == 1 && (k == 'd' || k == 'D');
+            assert(p->literal == candidate.literal);
+            assert(p->length == (stroke ? 1 : candidate.length));
             if (i < p->length) assert(p->text[i] == candidate.text[i]);
         }
     }

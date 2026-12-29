@@ -2,9 +2,8 @@
 #define IDI_TRAY_V 101
 #define IDI_TRAY_E 102
 #define IDI_TRAY_OFF 103
-#define D_SHORTCUTS 200
-#define D_PROFILES 201
-#define D_MACROS 202
+#define D_PANEL 200
+#define D_PAGE 201
 #define I_TOGGLE 210
 #define I_RESTORE 211
 #define I_DEFAULTS 212

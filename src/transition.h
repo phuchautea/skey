@@ -39,7 +39,7 @@ static void restore(sk_state *s, uint8_t reason)
     s->literal = reason;
 }
 
-/* Plain under NO_RESTORE can still contain earlier composed letters.
+/* Plain text can differ from raw after cancellation or under NO_RESTORE.
  * Composing words get one explicit literal lock even if the text matches. */
 static int escape_restores(const sk_state *s)
 {
@@ -76,12 +76,17 @@ int sk_step(const sk_state *s, uint32_t key, sk_transition *out)
         sk_state *next = &out->next;
         *next = *s;
         next->raw[next->raw_length++] = key;
-        if (s->literal == SK_CANCELLED) {
-            restore(next, SK_PLAIN);
-        } else if (s->literal) {
+        if (s->literal) {
+            /* Keep the user's cancellation on screen. Only Escape replays raw. */
             next->text[next->length++] = key;
+            if (s->literal == SK_CANCELLED) next->literal = SK_PLAIN;
         } else {
             compose_key(next, key, rules);
+            /* Cancelling a lone Telex đ already leaves the requested d.
+             * A delayed stroke cancellation (dodd) still needs its final d. */
+            if (next->literal == SK_CANCELLED && s->method == SK_TELEX &&
+                s->length == 1 && (key | 32u) == 'd')
+                next->length = 1;
             if (!(rules & SK_NO_SPELL) && !next->literal && !possible(next, rules)) {
                 if (rules & SK_NO_RESTORE) next->literal = SK_PLAIN;
                 else restore(next, SK_PLAIN);

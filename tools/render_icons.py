@@ -12,10 +12,20 @@ from resvg_py import svg_to_bytes
 
 OUT = Path(__file__).resolve().parents[1] / "platform" / "shared"
 TRAY = (16, 20, 24, 28, 32, 40, 48, 64)
+# Small, taskbar and large shell icons at 100, 125, 150 and 200 percent.
+APP = (16, 20, 24, 30, 32, 36, 40, 48, 64, 256)
 
 # A continuous corner with short straight sides on a 16-unit grid.
 CAP = ("M6 0H10C14.5 0 16 1.5 16 6V10C16 14.5 14.5 16 10 16"
        "H6C1.5 16 0 14.5 0 10V6C0 1.5 1.5 0 6 0Z")
+# The app tile, close to the shape macOS gives its icons.
+TILE = ("M5.5 0H10.5C15 0 16 1 16 5.5V10.5C16 15 15 16 10.5 16"
+        "H5.5C1 16 0 15 0 10.5V5.5C0 1 1 0 5.5 0Z")
+# The blue of the tray's E runs into the red of its V. Lights are x, y, radius,
+# colour and strength on the same grid; Paint::logo repeats them.
+BASE = ("#1F7BFF", "#6A4DF5", "#F0407A")
+LIGHTS = ((1.5, 0, 10, "#27C8FF", 1), (15, 1, 8, "#7C5CFF", .85), (1, 15.5, 8.5, "#5236EE", .85),
+          (15.2, 15.6, 10.5, "#FF5A46", 1), (9.5, 9, 5, "#D94DFF", .4))
 # A slightly wider lower bowl balances the open terminals at small sizes.
 S = ("M10.85 4.96C10.27 4.12 9.22 3.72 8 3.72"
      "C6.18 3.72 5.02 4.58 5.02 5.82"
@@ -40,41 +50,55 @@ def glyph(mark, size, ink):
             f'stroke-linecap="round" stroke-linejoin="round" d="{path}"/>')
 
 
-def glass(size):
-    # Keep the full-size SKey artwork independent of the Windows tray.
-    rim = 0.18
-    glow = f'<g opacity=".25" filter="url(#bloom)">{glyph("s", size, "#B6F4FF")}</g>'
+def brand(size, tile):
+    # Without a tile the art fills the square: macOS cuts its own shape and
+    # frames any icon that brings another one.
+    lights = "".join(
+        f'<radialGradient id="l{i}" gradientUnits="userSpaceOnUse" cx="{x}" cy="{y}" r="{r}">'
+        f'<stop stop-color="{ink}" stop-opacity="{a}"/><stop offset=".5" stop-color="{ink}" stop-opacity="{a * .42:.3f}"/>'
+        f'<stop offset="1" stop-color="{ink}" stop-opacity="0"/></radialGradient>'
+        for i, (x, y, r, ink, a) in enumerate(LIGHTS))
+    shape = f'd="{TILE}"' if tile else 'd="M0 0H16V16H0Z"'
+    fills = "".join(f'<path fill="url(#l{i})" {shape}/>' for i in range(len(LIGHTS)))
+    rim = max(.07, 16 / size)
+    edge = (f'<path fill="none" stroke="url(#rim)" stroke-width="{rim}" '
+            f'transform="translate({rim/2} {rim/2}) scale({1-rim/16})" d="{TILE}"/>') if tile else ""
+    # The volume of the letter needs room; small sizes keep it flat and wide.
+    if size >= 64:
+        letter = (f'<g filter="url(#cast)" opacity=".5">{glyph("s", size, "#2B0F86")}</g>'
+                  f'<g filter="url(#round)">{glyph("s", size, "url(#letter)")}</g>')
+    else:
+        letter = (f'<g transform="translate(0 .5)" opacity=".26">{glyph("s", size, "#2B0F86")}</g>'
+                  + glyph("s", size, "#FFF"))
     return f"""<defs>
-    <linearGradient id="face" x2="0" y2="1">
-      <stop stop-color="#1C1F26" stop-opacity=".96"/>
-      <stop offset="1" stop-color="#0E1117" stop-opacity=".98"/>
+    <linearGradient id="base" x2="1" y2="1">
+      <stop stop-color="{BASE[0]}"/><stop offset=".5" stop-color="{BASE[1]}"/><stop offset="1" stop-color="{BASE[2]}"/>
     </linearGradient>
-    <radialGradient id="sheen" cx=".34" cy="0" r=".74" gradientTransform="matrix(1 0 0 .64 0 0)">
-      <stop stop-color="#F6FCFF" stop-opacity=".35"/>
-      <stop offset=".27" stop-color="#BFCDE9" stop-opacity=".17"/>
-      <stop offset="1" stop-color="#869DFF" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="depth" cx=".72" cy="1" r=".67" gradientTransform="matrix(1 0 0 .59 0 .41)">
-      <stop stop-color="#96E8FF" stop-opacity=".33"/>
-      <stop offset=".35" stop-color="#759DFF" stop-opacity=".14"/>
-      <stop offset="1" stop-color="#737CFE" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="rim" x1=".3" y1="0" x2=".7" y2="1">
-      <stop stop-color="#FFF" stop-opacity=".8"/>
-      <stop offset=".14" stop-color="#FFF" stop-opacity=".28"/>
-      <stop offset=".58" stop-color="#FFF" stop-opacity=".1"/>
-      <stop offset="1" stop-color="#B0F3FF" stop-opacity=".55"/>
+    {lights}
+    <linearGradient id="rim" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#FFF" stop-opacity=".7"/>
+      <stop offset=".3" stop-color="#FFF" stop-opacity=".18"/>
+      <stop offset=".7" stop-color="#FFF" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#FFF" stop-opacity=".36"/>
     </linearGradient>
-    <filter id="bloom" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation=".55"/>
+    <linearGradient id="letter" gradientUnits="userSpaceOnUse" x1="5" y1="3" x2="11" y2="13.4">
+      <stop offset=".45" stop-color="#FFF"/><stop offset="1" stop-color="#FFE9F3"/>
+    </linearGradient>
+    <filter id="cast" x="-60%" y="-60%" width="220%" height="220%">
+      <feOffset dy=".55"/><feGaussianBlur stdDeviation=".62"/>
+    </filter>
+    <filter id="round" x="-30%" y="-30%" width="160%" height="160%">
+      <feFlood flood-color="#B06BFF" flood-opacity=".85"/>
+      <feComposite in2="SourceAlpha" operator="out"/>
+      <feGaussianBlur stdDeviation=".34"/>
+      <feOffset dx="-.16" dy="-.3"/>
+      <feComposite in2="SourceAlpha" operator="in" result="shade"/>
+      <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/></feMerge>
     </filter>
   </defs>
-  <path fill="url(#face)" d="{CAP}"/>
-  <path fill="url(#sheen)" d="{CAP}"/>
-  <path fill="url(#depth)" d="{CAP}"/>
-  <path fill="none" stroke="url(#rim)" stroke-width="{rim}" transform="translate({rim/2} {rim/2}) scale({1-rim/16})" d="{CAP}"/>
-  {glow}
-  {glyph("s", size, "#FFF")}"""
+  <path fill="url(#base)" {shape}/>
+  {fills}{edge}
+  {letter}"""
 
 
 def tray(mark, size):
@@ -107,8 +131,8 @@ def tray(mark, size):
   {glyph(mark, size, ink)}"""
 
 
-def svg(mark, size):
-    art = glass(size) if mark == "s" else tray(mark, size)
+def svg(mark, size, tile=True):
+    art = brand(size, tile) if mark == "s" else tray(mark, size)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
             f'viewBox="0 0 16 16">\n  {art}\n</svg>\n')
 
@@ -123,14 +147,20 @@ def render(source, pixels):
 def main():
     for mark in ("v", "e", "off", "s"):
         name = "SKey" if mark == "s" else f"tray-{mark}"
-        sizes = TRAY + (128, 256) if mark == "s" else TRAY
+        sizes = APP if mark == "s" else TRAY
         frames = [render(svg(mark, n), n) for n in sizes]
+        if mark == "s":
+            # The large frame is most of the icon's weight in the exe. Without the
+            # last colour bit, which does not show, it packs a third smaller.
+            even = [min(255, v + 1 & ~1) for v in range(256)]
+            frames[-1] = frames[-1].point(even * 3 + list(range(256)))
         frames[-1].save(OUT / f"{name}.ico", sizes=[im.size for im in frames],
                         append_images=frames[:-1])
 
-    logo = svg("s", 1024)
+    # macOS builds its icon from this square.
+    logo = svg("s", 1024, tile=False)
     (OUT / "logo.svg").write_text(logo, encoding="utf-8", newline="\n")
-    render(logo, 1024).save(OUT / "logo.png")
+    render(logo, 1024).convert("RGB").save(OUT / "logo.png", optimize=True)
 
 
 if __name__ == "__main__":

@@ -161,7 +161,8 @@ struct Preferences {
     bool enabled=true, escape=true, modern=false;
     uint8_t method=default_method;
     unsigned theme=0;
-    bool spelling=true, restore=true, freeTone=true, fjwz=false;
+    bool spelling=false, freeTone=true, fjwz=false;
+    static constexpr DWORD spellingOff=128|256; // Formerly independent opt-outs.
     bool macros=false, macrosOff=false, autocomplete=true, resume=true;
     bool remember=false, games=true, autoUpdate=true;
     static constexpr WORD defaultToggle=MAKEWORD(VK_SPACE,HOTKEYF_CONTROL|HOTKEYF_SHIFT);
@@ -180,7 +181,7 @@ struct Preferences {
     uint8_t coreMethod() const { return static_cast<uint8_t>(method==SK_VNI?SK_VNI:SK_TELEX); }
     uint8_t flags() const {
         return static_cast<uint8_t>((method==2?SK_SIMPLE1:method==3?SK_SIMPLE2:0) |
-          (!spelling?SK_NO_SPELL:0) | (!restore?SK_NO_RESTORE:0) |
+          (spelling?0:SK_NO_SPELL|SK_NO_RESTORE) |
           (!freeTone?SK_STRICT:0) | (fjwz?SK_FJWZ:0));
     }
     const std::wstring *macro(const std::wstring &trigger) const {
@@ -251,7 +252,7 @@ struct Preferences {
         if ((v&24)!=24) p.theme=(v>>3)&3;
         else p.writable=false;
         p.modern=(v&32)!=0;
-        p.spelling=!(v&128); p.restore=!(v&256);
+        p.spelling=!(v&spellingOff);
         p.freeTone=!(v&512); p.fjwz=(v&1024)!=0;
         p.macros=(v&2048)!=0; p.macrosOff=(v&4096)!=0;
         p.autocomplete=!(v&8192); p.resume=!(v&16384);
@@ -262,7 +263,7 @@ struct Preferences {
     DWORD encode() const {
         return 0x56540000ul | (!enabled?1:0) | (!escape?2:0) | ((method&1)<<2) |
             (theme<<3) | (modern?32:0) | ((method&2)<<5) |
-            (!spelling?128:0) | (!restore?256:0) | (!freeTone?512:0) | (fjwz?1024:0) |
+            (spelling?0:spellingOff) | (!freeTone?512:0) | (fjwz?1024:0) |
             (macros?2048:0) | (macrosOff?4096:0) | (!autocomplete?8192:0) |
             (!resume?16384:0) | (remember?32768:0) | (!games?65536:0) | (!autoUpdate?131072:0);
     }

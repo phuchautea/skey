@@ -131,7 +131,16 @@ int main(void)
     const int w = k == 'w' || k == 'W';
     const int typing = ('A' <= k && k <= 'Z') || ('a' <= k && k <= 'z') ||
                        (s.method == SK_VNI && n && '0' <= k && k <= '9');
-    if (!s.literal && s.raw_length < SK_CAPACITY && typing) {
+    if (typing && s.raw_length < SK_CAPACITY && (n || !s.literal)) {
+        assert(result.action == SK_EDIT && t.raw_length == s.raw_length + 1);
+        assert(t.raw[s.raw_length] == k);
+        if (i < s.raw_length) assert(t.raw[i] == s.raw[i]);
+    }
+    if (s.literal && n && s.raw_length < SK_CAPACITY && typing) {
+        assert(!composed && t.length == n + 1 && t.text[n] == k);
+        assert(t.literal == (s.literal == SK_CANCELLED ? SK_PLAIN : s.literal));
+        if (i < n) assert(t.text[i] == s.text[i]);
+    } else if (!s.literal && s.raw_length < SK_CAPACITY && typing) {
         int seen = 0;
         for (unsigned j = 0; j < n; ++j)
             if (vowel(s.text[j])) seen = 1;
@@ -139,7 +148,6 @@ int main(void)
         int bypass = (w && !n && (simple || (flags & SK_FJWZ))) ||
                      (closed && (flags & SK_STRICT));
         assert(composed == !bypass);
-        assert(result.action == SK_EDIT && t.raw[s.raw_length] == k);
         /* The DFA can subsequently replace the candidate with raw text. */
         if (t.literal == SK_PLAIN && !(flags & SK_NO_RESTORE)) {
             assert(!(flags & SK_NO_SPELL));
@@ -150,7 +158,10 @@ int main(void)
                 assert(t.length == n + 1 && t.text[n] == k);
                 if (i < n) assert(t.text[i] == s.text[i]);
             } else {
-                assert(t.length == candidate.length);
+                int stroke = candidate.literal == SK_CANCELLED && s.method == SK_TELEX &&
+                             n == 1 && (k == 'd' || k == 'D');
+                assert(t.length == (stroke ? 1 : candidate.length));
+                if (candidate.literal == SK_CANCELLED) assert(t.literal == SK_CANCELLED);
                 if (i < t.length) {
                     uint32_t c = candidate.text[i];
                     int shortcut = w && i == n && (c == 0x1b0 || c == 0x1af);

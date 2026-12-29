@@ -168,7 +168,7 @@ static void inputPolicies() {
 
 #ifdef _WIN32
     Preferences p;
-    CHECK(p.flags() == 0);
+    CHECK(p.flags() == (SK_NO_SPELL | SK_NO_RESTORE));
     p.games = p.remember = p.macros = p.macrosOff = true;
     p.entries=std::make_shared<Macros>(Macros{{L"as",L"Hello \U0001F600"}});
     p.apply(RememberE, false);
@@ -188,13 +188,24 @@ static void inputPolicies() {
     CHECK(!validChord('A'));
     CHECK(Preferences::decode(0x56530101UL).enabled == false);
     CHECK(Preferences::decode(0x56540000UL).autoUpdate);
+    for (DWORD bits : {0UL, 128UL, 256UL, 384UL}) {
+        auto saved = Preferences::decode(0x56540000UL | bits);
+        CHECK(saved.writable && saved.spelling == (bits == 0));
+        CHECK(saved.flags() == (bits ? SK_NO_SPELL | SK_NO_RESTORE : 0));
+        CHECK(saved.encode() == (bits ? 0x56540180UL : 0x56540000UL));
+        saved.spelling = !saved.spelling;
+        CHECK(saved.encode() == (bits ? 0x56540000UL : 0x56540180UL));
+        CHECK(saved.flags() == (bits ? 0 : SK_NO_SPELL | SK_NO_RESTORE));
+    }
     p.autoUpdate=false;
     CHECK(!Preferences::decode(p.encode()).autoUpdate);
     for (unsigned method = 0; method < 4; ++method) {
         p.method = static_cast<uint8_t>(method);
-        p.spelling = p.restore = p.freeTone = false;
+        p.spelling = p.freeTone = false;
         p.fjwz = p.resume = true;
         auto saved = Preferences::decode(p.encode());
+        const unsigned variant = method == 2 ? SK_SIMPLE1 : method == 3 ? SK_SIMPLE2 : 0;
+        CHECK(saved.flags() == (variant | SK_NO_SPELL | SK_NO_RESTORE | SK_STRICT | SK_FJWZ));
         CHECK(saved.flags() == p.flags() && saved.method == p.method &&
               saved.games && saved.remember && saved.macros && saved.macrosOff && saved.resume);
         CHECK(saved.coreMethod() == (method == 1 ? SK_VNI : SK_TELEX));
