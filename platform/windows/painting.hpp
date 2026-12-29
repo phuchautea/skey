@@ -341,17 +341,10 @@ struct Paint {
     }
     // One choice of a shared track. Each draws the whole track around itself:
     // it starts left of the choice and is as wide as all of them.
-    void segment(int left,int track,int w,int h,const wchar_t *label,const wchar_t *hint,const Palette &p,
-                 bool on,bool hot,bool strong=false) {
+    void segment(int left,int track,int w,int h,const wchar_t *label,const Palette &p,bool on,bool hot,bool strong=false) {
         box(-left,0,track,h,11,p.well);
         if (on) raised(3,3,w-6,h-6,8,p,strong?p.solid:p.raised);
-        text(label,0,hint?8:0,w,hint?24:h-1,14,on && strong?p.onSolid:on || hot?p.ink:p.muted,on,StringAlignmentCenter);
-        if (hint) text(hint,0,31,w,20,12,p.muted,false,StringAlignmentCenter);
-    }
-    // The name of a setting over a few words on what it does.
-    void option(int x,int y,int h,const wchar_t *name,const wchar_t *hint,const Palette &p) {
-        text(name,x,hint?y+h/2-20:y,440,hint?22:h,14,p.ink);
-        if (hint) text(hint,x,y+h/2+1,440,18,12,p.muted);
+        text(label,0,0,w,h-1,14,on && strong?p.onSolid:on || hot?p.ink:p.muted,on,StringAlignmentCenter);
     }
     void focus(int x,int y,int w,int h,int r,Ink ink) {
         GraphicsPath path;

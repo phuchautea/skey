@@ -16,8 +16,10 @@ using namespace ui;
 using namespace sk_win;
 constexpr wchar_t version[]=L"0.5.2";
 // The sidebar ends at side, pages start below strip and cards at inset.
-constexpr int width=794,height=600,side=216,strip=60;
+constexpr int width=794,height=560,side=216,strip=60;
 constexpr int inset=side+20,cardWidth=width-20-inset;
+// The rules below the typing methods.
+constexpr int rowsTop=200,rowHeight=46;
 // What SKey is for comes first, what Windows needs from it near the end.
 enum Page { TypingPage, AppsPage, MacrosPage, KeysPage, PreviewPage, SystemPage, AboutPage, AnyPage };
 constexpr struct { const wchar_t *name; Glyph icon; } pages[]={
@@ -33,7 +35,7 @@ enum Control {
     TypeVietnamese=AnyPage, TypeEnglish, HookMode, TsfMode,
     TelexMethod, VniMethod, SimpleOneMethod, SimpleTwoMethod,
     ChordButton, Traditional, Modern,
-    SpellingSwitch, FreeSwitch, InitialsSwitch, SuggestSwitch, ResumeSwitch,
+    SpellingSwitch, InitialsSwitch, FreeSwitch, SuggestSwitch, ResumeSwitch,
     Sample, Clear, StartupSwitch, AdminButton, KeyboardButton,
     SystemTheme, LightTheme, DarkTheme, UpdateSwitch, CheckButton, ReleaseButton,
     UpdateButton, Minimize, ClosePanel, Count
@@ -56,17 +58,17 @@ constexpr Placement layout[Count] = {
     {10,72,196,36,pages[0].name}, {10,112,196,36,pages[1].name}, {10,152,196,36,pages[2].name},
     {10,192,196,36,pages[3].name}, {10,232,196,36,pages[4].name}, {10,272,196,36,pages[5].name},
     {10,312,196,36,pages[6].name},
-    {236,64,132,60,L"Tiếng Việt",0,TypingPage}, {368,64,132,60,L"Tiếng Anh",0,TypingPage},
-    {514,64,130,60,L"Hook",UseHook,TypingPage}, {644,64,130,60,L"IME",UseTSF,TypingPage},
-    {236,136,134,60,L"Telex",SetTelex,TypingPage}, {370,136,135,60,L"VNI",SetVni,TypingPage},
-    {505,136,134,60,L"Simple Telex 1",SimpleOne,TypingPage}, {639,136,135,60,L"Simple Telex 2",SimpleTwo,TypingPage},
-    {490,246,268,40,L"Phím chuyển Việt / Anh",OpenPage+KeysPage,TypingPage},
-    {566,296,96,36,L"Hòa",0,TypingPage}, {662,296,96,36,L"Hoà",0,TypingPage},
-    {244,338,522,48,L"Tự khôi phục từ tiếng Anh",Spelling,TypingPage},
-    {244,386,522,48,L"Đặt dấu tự do",FreeTone,TypingPage},
-    {244,434,522,48,L"Cho phép F, J, W, Z làm phụ âm đầu",FJWZ,TypingPage},
-    {244,482,522,48,L"Hỗ trợ ô có gợi ý",Suggest,TypingPage},
-    {244,530,522,48,L"Sửa dấu từ vừa chốt",Resume,TypingPage},
+    {236,64,131,38,L"Tiếng Việt",0,TypingPage}, {367,64,131,38,L"Tiếng Anh",0,TypingPage},
+    {512,64,131,38,L"Hook",UseHook,TypingPage}, {643,64,131,38,L"IME",UseTSF,TypingPage},
+    {236,114,134,38,L"Telex",SetTelex,TypingPage}, {370,114,135,38,L"VNI",SetVni,TypingPage},
+    {505,114,134,38,L"Simple Telex 1",SimpleOne,TypingPage}, {639,114,135,38,L"Simple Telex 2",SimpleTwo,TypingPage},
+    {490,rowsTop+4,268,40,L"Phím chuyển Việt / Anh",OpenPage+KeysPage,TypingPage},
+    {566,rowsTop+rowHeight+5,96,36,L"Hòa",0,TypingPage}, {662,rowsTop+rowHeight+5,96,36,L"Hoà",0,TypingPage},
+    {244,rowsTop+2*rowHeight,522,rowHeight,L"Tự khôi phục từ tiếng Anh",Spelling,TypingPage},
+    {244,rowsTop+3*rowHeight,522,rowHeight,L"Cho phép F, J, W, Z làm phụ âm đầu",FJWZ,TypingPage},
+    {244,rowsTop+4*rowHeight,522,rowHeight,L"Đặt dấu tự do",FreeTone,TypingPage},
+    {244,rowsTop+5*rowHeight,522,rowHeight,L"Hỗ trợ ô có gợi ý",Suggest,TypingPage},
+    {244,rowsTop+6*rowHeight,522,rowHeight,L"Sửa dấu từ vừa chốt",Resume,TypingPage},
     {254,78,452,34,L"Gõ thử",0,PreviewPage},
     {722,74,40,40,L"Xóa nội dung gõ thử",0,PreviewPage},
     {244,98,522,48,L"Khởi động cùng Windows",StartWindows,SystemPage},
@@ -151,6 +153,8 @@ struct App {
     int hover = -1;
     UINT dpi = 96;
     HFONT sampleFont = nullptr;
+    HWND tip=nullptr;
+    const wchar_t *tipText=L"";
     Preferences prefs;
     Palette p = day;
     bool dark = false, testing = false;
@@ -273,6 +277,7 @@ struct App {
             EnableWindow(child[AdminButton],!admin);
         }
         reset();
+        settle();
         labels();
         theme();
     }
@@ -305,6 +310,7 @@ struct App {
         dark=prefs.theme==2 || (!testing && darkTheme(prefs.theme));
         p=dress(win,dark);
         systemTheme(dark);
+        dress(tip,dark,false);
         if (fly.wnd) {
             dress(fly.wnd,dark);
             InvalidateRect(fly.wnd,nullptr,FALSE);
@@ -316,10 +322,7 @@ struct App {
         HFONT oldSample = sampleFont;
         sampleFont = CreateFontW(-px(22),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
                      OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-        for (int i=0;i<Count;++i) {
-            const auto &r=layout[i];
-            MoveWindow(child[i],px(r.x),px(r.y),px(r.x+r.w)-px(r.x),px(r.y+r.h)-px(r.y),FALSE);
-        }
+        settle();
         SendMessageW(child[Sample],WM_SETFONT,reinterpret_cast<WPARAM>(sampleFont),TRUE);
         SendMessageW(child[Sample],EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,0);
         DeleteObject(oldSample);
@@ -358,13 +361,9 @@ struct App {
         hover=-1;
         reset();
         embed();
-        for (int i=0;i<Count;++i)
-            ShowWindow(child[i],(i==UpdateButton?!available.version.empty():
-                       layout[i].page==AnyPage || layout[i].page==page)?SW_SHOWNA:SW_HIDE);
+        settle();
         labels();
         invalidate();
-        // The page took the focused control with it.
-        if (GetActiveWindow()==win && !IsWindowVisible(GetFocus())) SetFocus(child[page]);
     }
     bool selected(int id) const {
         return id==page || id==(prefs.enabled?TypeVietnamese:TypeEnglish) ||
@@ -383,27 +382,86 @@ struct App {
         default: return prefs.autoUpdate;
         }
     }
-    // What a choice means, in the keys of the active method. Checked against
-    // the engine by checkWindow.
+    // A switch that would change nothing is left out: without spelling checks
+    // F, J, W and Z only matter to a leading w in full Telex, and only the
+    // IME can return to a finished word.
+    bool offered(int id) const {
+        if (id==InitialsSwitch) return prefs.spelling || prefs.method==0;
+        return id!=ResumeSwitch || prefs.backend==InputBackend::TSF;
+    }
+    bool shown(int id) const {
+        return id==UpdateButton?!available.version.empty():
+               (layout[id].page==AnyPage || layout[id].page==page) && offered(id);
+    }
+    Placement at(int id) const {
+        auto r=layout[id];
+        if (id>InitialsSwitch && id<=ResumeSwitch && !offered(InitialsSwitch)) r.y-=rowHeight;
+        return r;
+    }
+    void settle() {
+        for (int i=0;i<Count;++i) {
+            const auto r=at(i);
+            MoveWindow(child[i],px(r.x),px(r.y),px(r.x+r.w)-px(r.x),px(r.y+r.h)-px(r.y),FALSE);
+            ShowWindow(child[i],shown(i)?SW_SHOWNA:SW_HIDE);
+        }
+        // The focused control may be gone.
+        if (GetActiveWindow()==win && !IsWindowVisible(GetFocus())) SetFocus(child[page]);
+    }
+    // Shown when the pointer rests on a control, in the keys of the active
+    // method. The self-test types these examples.
     const wchar_t *about(int id) const {
         const bool vni=prefs.coreMethod()==SK_VNI;
         switch (id) {
-        case HookMode: return L"Dùng được ngay";
-        case TsfMode: return L"Chọn ở Win + Space";
-        // What a lone w does is all that separates the three kinds of Telex.
-        case TelexMethod: return L"w → ư, tw → tư";
-        case VniMethod: return L"a1 → á, d9 → đ";
-        case SimpleOneMethod: return L"w → w, tw → tw";
-        case SimpleTwoMethod: return L"w → w, tw → tư";
-        case ChordButton: return L"Bấm vào phím để đổi";
-        case Traditional: return L"Vị trí dấu trong oa, oe, uy";
-        case SpellingSwitch: return vni?L"win11 vẫn là win11, không thành win1":L"text vẫn là text, không thành tẽt";
+        case HookMode: return L"Gõ được ngay, không cần thêm bàn phím";
+        case TsfMode: return L"Bàn phím của Windows, chọn SKey bằng Win + Space";
+        case TelexMethod: return L"Gõ dấu bằng chữ: as → á, dd → đ, w → ư";
+        case VniMethod: return L"Gõ dấu bằng số: a1 → á, d9 → đ";
+        case SimpleOneMethod: return L"Như Telex, nhưng w và tw giữ nguyên";
+        case SimpleTwoMethod: return L"Như Telex, nhưng w giữ nguyên, tw → tư";
+        case ChordButton: return L"Bấm để đổi phím";
+        case Traditional: return L"hòa, hòe, thủy";
+        case Modern: return L"hoà, hoè, thuỷ";
+        case SpellingSwitch: return vni?L"Gõ win11 ra win11, không thành win1":L"Gõ text ra text, không thành tẽt";
+        case InitialsSwitch: return prefs.spelling?L"Vẫn gõ được zô, fá, wá":L"w đầu từ giữ nguyên: wa không thành ưa";
         case FreeSwitch: return vni?L"Gõ dấu ở cuối từ cũng được: tie6ng1 → tiếng":L"Gõ dấu ở cuối từ cũng được: tieengs → tiếng";
-        case InitialsSwitch: return L"Coi zô, fá, wá là tiếng Việt, không trả về phím gốc";
-        case SuggestSwitch: return L"Gõ đúng dấu khi thanh địa chỉ tự điền sẵn chữ";
-        case ResumeSwitch: return L"Chỉ với IME: xóa dấu cách rồi gõ tiếp để đổi dấu";
+        case SuggestSwitch: return L"Không sai chữ khi thanh địa chỉ tự điền sẵn";
+        case ResumeSwitch: return L"Xóa dấu cách rồi gõ tiếp để sửa dấu từ trước";
         default: return nullptr;
         }
+    }
+    // Windows decides when and where a tooltip appears, SKey how it looks.
+    void explain(const wchar_t *words) {
+        if (!ensureGdiPlus()) return;
+        Bitmap scratch(1,1,PixelFormat32bppPARGB);
+        const SIZE text=Paint(scratch,1).measure(tipText=words,13);
+        const int w=px(text.cx+24),h=px(text.cy+14);
+        RECT r{};
+        GetWindowRect(tip,&r);
+        MONITORINFO monitor{};
+        monitor.cbSize=sizeof(monitor);
+        GetMonitorInfoW(MonitorFromRect(&r,MONITOR_DEFAULTTONEAREST),&monitor);
+        const RECT &work=monitor.rcWork;
+        SetWindowPos(tip,HWND_TOPMOST,std::max<int>(work.left,std::min<int>(r.left,work.right-w)),
+                     std::min<int>(r.top,work.bottom-h),w,h,SWP_NOACTIVATE);
+    }
+    static LRESULT CALLBACK tipProc(HWND wnd,UINT msg,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data) {
+        const auto &a=*reinterpret_cast<App *>(data);
+        if (msg==WM_NCDESTROY) RemoveWindowSubclass(wnd,tipProc,id);
+        if (msg==WM_ERASEBKGND) return TRUE;
+        if (msg!=WM_PAINT && msg!=WM_PRINTCLIENT) return DefSubclassProc(wnd,msg,w,l);
+        PAINTSTRUCT paint{};
+        HDC dc=msg==WM_PAINT?BeginPaint(wnd,&paint):reinterpret_cast<HDC>(w);
+        RECT area{};
+        GetClientRect(wnd,&area);
+        buffered(dc,area,a.zoom(),[&](Paint &c) {
+            Palette p=a.p;
+            p.panel=p.solidFrame;
+            const int wide=MulDiv(area.right,96,static_cast<int>(a.dpi)),tall=MulDiv(area.bottom,96,static_cast<int>(a.dpi));
+            c.canvas(wide,tall,p);
+            c.text(a.tipText,12,0,wide-12,tall-1,13,p.ink);
+        });
+        if (msg==WM_PAINT) EndPaint(wnd,&paint);
+        return 0;
     }
     void labels() const {
         for (int id=0;id<Count;++id) {
@@ -533,6 +591,7 @@ struct App {
             if (!testing) tray.refreshIcon(win);
             reset();
             hint.clear();
+            settle();
         }
         labels();
         invalidate();
@@ -871,11 +930,11 @@ void App::scene(Paint &c) const {
         c.box(inset,y,cardWidth,rows*row,16,p.card);
         for (int i=1;i<rows;++i) c.divider(inset+16,y+i*row,cardWidth-32,p.line);
     };
-    auto label=[&](const wchar_t *text,int y) { c.text(text,inset+16,y,300,48,14,p.ink); };
+    auto label=[&](const wchar_t *text,int y,int h=48) { c.text(text,inset+16,y,300,h,14,p.ink); };
     if (page==TypingPage) {
-        group(L"Khi gõ",242,7,48);
-        c.option(inset+16,242,48,layout[ChordButton].name,about(ChordButton),p);
-        c.option(inset+16,290,48,L"Đặt dấu",about(Traditional),p);
+        group(L"Khi gõ",rowsTop,5+offered(InitialsSwitch)+offered(ResumeSwitch),rowHeight);
+        label(layout[ChordButton].name,rowsTop,rowHeight);
+        label(L"Đặt dấu",rowsTop+rowHeight,rowHeight);
     } else if (page==SystemPage) {
         group(L"Windows",98,3,48);
         label(L"Chạy với quyền Admin",146);
@@ -907,7 +966,7 @@ void App::scene(Paint &c) const {
             {L"ă",L"aw",L"a8"}, {L"â",L"aa",L"a6"}, {L"ê",L"ee",L"e6"},
             {L"ô",L"oo",L"o6"}, {L"ơ",L"ow",L"o7"}, {L"ư",L"uw",L"u7"}
         };
-        c.box(inset,176,cardWidth,396,16,p.card);
+        c.box(inset,176,cardWidth,348,16,p.card);
         // The column of the active method reads first.
         const Ink telex=prefs.coreMethod()==SK_TELEX?p.ink:p.muted;
         const Ink vni=prefs.coreMethod()==SK_VNI?p.ink:p.muted;
@@ -919,10 +978,10 @@ void App::scene(Paint &c) const {
             c.divider(x+12,226,234,p.line);
             for (int i=0;i<6;++i) {
                 const auto &r=rows[col*6+i];
-                const int y=230+56*i;
-                c.text(r.output,x,y,86,56,18,p.ink,true,StringAlignmentCenter);
-                c.text(r.telex,x+86,y,86,56,15,telex,false,StringAlignmentCenter);
-                c.text(r.vni,x+172,y,86,56,15,vni,false,StringAlignmentCenter);
+                const int y=230+48*i;
+                c.text(r.output,x,y,86,48,18,p.ink,true,StringAlignmentCenter);
+                c.text(r.telex,x+86,y,86,48,15,telex,false,StringAlignmentCenter);
+                c.text(r.vni,x+172,y,86,48,15,vni,false,StringAlignmentCenter);
             }
         }
     }
@@ -938,14 +997,12 @@ void App::button(Paint &c,int id,UINT flags) const {
         c.symbol(pages[id].icon,20,17,16,id==page || hot?p.ink:p.muted);
         c.text(r.name,40,0,r.w-44,r.h-2,14,p.ink,id==page);
     } else if (switches(id)) {
-        c.option(8,0,r.h,r.name,about(id),p);
+        c.text(r.name,8,0,440,r.h,14,p.ink);
         c.toggle(r.w-48,r.h/2-11,p,on(id),hot,id==sliding?GetTickCount()-slideStart:slideDuration);
     } else if (track(id).count) {
         const auto group=track(id);
         const auto &from=layout[group.first],&to=layout[group.first+group.count-1];
-        c.segment(r.x-from.x,to.x+to.w-from.x,r.w,r.h,r.name,
-                  r.h==60?about(id):nullptr,p,selected(id),hot,
-                  group.first==TypeVietnamese);
+        c.segment(r.x-from.x,to.x+to.w-from.x,r.w,r.h,r.name,p,selected(id),hot,group.first==TypeVietnamese);
     } else if (pushes(id)) {
         const bool offer=id==CheckButton && !available.version.empty();
         c.push(r.w,r.h,id==CheckButton && checking?updateProgress():offer?L"Cập nhật":
@@ -1067,6 +1124,19 @@ bool App::create() {
             SetLayeredWindowAttributes(child[i],0,255,LWA_ALPHA);
             SendMessageW(child[i],EM_LIMITTEXT,2048,0);
         }
+    }
+    tip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,
+                        WS_POPUP|TTS_ALWAYSTIP|TTS_NOPREFIX|TTS_NOANIMATE|TTS_NOFADE,
+                        0,0,0,0,win,nullptr,instance,nullptr);
+    if (!tip || !SetWindowSubclass(tip,tipProc,0,reinterpret_cast<DWORD_PTR>(this))) return false;
+    for (int i=0;i<Count;++i) if (about(i)) {
+        TTTOOLINFOW tool{};
+        tool.cbSize=sizeof(tool);
+        tool.uFlags=TTF_IDISHWND|TTF_SUBCLASS;
+        tool.hwnd=win;
+        tool.uId=reinterpret_cast<UINT_PTR>(child[i]);
+        tool.lpszText=LPSTR_TEXTCALLBACKW;
+        if (!SendMessageW(tip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&tool))) return false;
     }
     labels();
     theme();
@@ -1225,6 +1295,18 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         SetDCBrushColor(dc,field);
         return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
     }
+    case WM_NOTIFY: {
+        const auto &note=*reinterpret_cast<const NMHDR *>(l);
+        if (note.code!=TTN_GETDISPINFOW && note.code!=TTN_SHOW) return 0;
+        const auto *words=a->about(GetDlgCtrlID(reinterpret_cast<HWND>(note.idFrom))-base);
+        if (note.code==TTN_GETDISPINFOW)
+            reinterpret_cast<NMTTDISPINFOW *>(l)->lpszText=const_cast<wchar_t *>(words);
+        else if (words) {
+            a->explain(words);
+            return TRUE;
+        }
+        return 0;
+    }
     case WM_COMMAND: {
         const int id=LOWORD(w)-base;
         if (id>=0 && id<Count && HIWORD(w)==BN_CLICKED)
@@ -1335,10 +1417,9 @@ bool App::checkSurfaces() {
             below.at(px(100),px(450))==below.at(px(side+8),px(450))) return false;
         placed.clear();
         for (int i=0;i<Count;++i) {
-            const bool shown=(GetWindowLongW(child[i],GWL_STYLE)&WS_VISIBLE)!=0;
-            if (shown!=(i==UpdateButton?!available.version.empty():
-                        layout[i].page==AnyPage || layout[i].page==page)) return false;
-            if (!shown) continue;
+            const bool visible=(GetWindowLongW(child[i],GWL_STYLE)&WS_VISIBLE)!=0;
+            if (visible!=shown(i)) return false;
+            if (!visible) continue;
             RECT r{};
             if (!within(child[i],win,r)) return false;
             if (i==Sample) continue;
@@ -1396,11 +1477,11 @@ bool App::checkPanels() {
             const Shot shot(w,true);
             auto pixel=[&](int x,int y) { return shot.at(d.px(x),d.px(y)); };
             if (pixel(4,40)==pixel(30,40)) ok=false;
-            if (!d.keys() && (pixel(482,d.macroPage()?418:384)!=d.p.solid || pixel(23,300)!=d.p.field)) ok=false;
+            if (!d.keys() && (pixel(482,384)!=d.p.solid || pixel(23,300)!=d.p.field)) ok=false;
             // Light starts empty and shows the hint.
             if (!d.keys() && !late) {
                 bool cue=false;
-                for (int x=60;x<240;++x) if (pixel(x,284)!=d.p.field) cue=true;
+                for (int x=60;x<240;++x) if (pixel(x,267)!=d.p.field) cue=true;
                 if (!cue) ok=false;
             }
         }
@@ -1634,8 +1715,8 @@ bool App::checkWindow() {
             std::none_of(std::begin(layout),std::end(layout),
                          [&](const Placement &r) { return r.command==command; })) return false;
     }
-    // The examples on the first page are what the engine does.
-    auto typed=[&](int method,std::initializer_list<int> toggles,const wchar_t *keys,const wchar_t *shown) {
+    // The examples in the tooltips are what the engine does.
+    auto typed=[&](int method,std::initializer_list<int> toggles,const wchar_t *keys) {
         const auto before=prefs;
         press(method);
         for (int id:toggles) press(id);
@@ -1644,19 +1725,43 @@ bool App::checkWindow() {
         sendKeys(Sample,keys);
         const auto result=value(child[Sample]);
         press(Clear);
-        press(TypingPage);
         prefs=before;
-        return result==shown;
+        press(TypingPage);
+        return result;
     };
-    if (!typed(TelexMethod,{},L"w tw ",L"ư tư ") || !typed(VniMethod,{},L"a1 d9 ",L"á đ ") ||
-        !typed(SimpleOneMethod,{},L"w tw ",L"w tw ") || !typed(SimpleTwoMethod,{},L"w tw ",L"w tư ") ||
-        !typed(TelexMethod,{},L"text ",L"text ") || !typed(TelexMethod,{SpellingSwitch},L"text ",L"tẽt ") ||
-        !typed(VniMethod,{},L"win11 ",L"win11 ") || !typed(VniMethod,{SpellingSwitch},L"win11 ",L"win1 ") ||
-        !typed(TelexMethod,{},L"tieengs ",L"tiếng ") || !typed(TelexMethod,{FreeSwitch},L"tieengs ",L"tieengs ") ||
-        !typed(VniMethod,{},L"tie6ng1 ",L"tiếng ") || !typed(VniMethod,{FreeSwitch},L"tie6ng1 ",L"tie6ng1 ") ||
-        !typed(TelexMethod,{},L"zoo fas ",L"zoo fas ") ||
-        !typed(TelexMethod,{InitialsSwitch},L"zoo fas was ",L"zô fá wá ") ||
-        !typed(VniMethod,{InitialsSwitch},L"zo6 fa1 wa1 ",L"zô fá wá ")) return false;
+    if (typed(TelexMethod,{},L"as dd w ")!=L"á đ ư " || typed(VniMethod,{},L"a1 d9 ")!=L"á đ " ||
+        typed(SimpleOneMethod,{},L"w tw ")!=L"w tw " || typed(SimpleTwoMethod,{},L"w tw ")!=L"w tư " ||
+        typed(TelexMethod,{Traditional},L"hoaf hoef thuyr ")!=L"hòa hòe thủy " ||
+        typed(TelexMethod,{Modern},L"hoaf hoef thuyr ")!=L"hoà hoè thuỷ " ||
+        typed(TelexMethod,{},L"text ")!=L"text " || typed(TelexMethod,{SpellingSwitch},L"text ")!=L"tẽt " ||
+        typed(VniMethod,{},L"win11 ")!=L"win11 " || typed(VniMethod,{SpellingSwitch},L"win11 ")!=L"win1 " ||
+        typed(TelexMethod,{},L"tieengs ")!=L"tiếng " || typed(TelexMethod,{FreeSwitch},L"tieengs ")!=L"tieengs " ||
+        typed(VniMethod,{},L"tie6ng1 ")!=L"tiếng " || typed(VniMethod,{FreeSwitch},L"tie6ng1 ")!=L"tie6ng1 " ||
+        typed(TelexMethod,{InitialsSwitch},L"zoo fas was ")!=L"zô fá wá " ||
+        typed(VniMethod,{InitialsSwitch},L"zo6 fa1 wa1 ")!=L"zô fá wá ") return false;
+    // F, J, W and Z are offered exactly where they change what is typed.
+    for (int method=TelexMethod;method<=SimpleTwoMethod;++method) for (bool spelling:{true,false}) {
+        const auto keys=method==VniMethod?L"wa fa1 ":L"wa fas ";
+        const auto before=typed(method,spelling?std::initializer_list<int>{}:std::initializer_list<int>{SpellingSwitch},keys);
+        const auto after=typed(method,spelling?std::initializer_list<int>{InitialsSwitch}:
+                                      std::initializer_list<int>{SpellingSwitch,InitialsSwitch},keys);
+        const auto saved=prefs;
+        prefs.method=static_cast<uint8_t>(method-TelexMethod);
+        prefs.spelling=spelling;
+        const bool useful=offered(InitialsSwitch);
+        prefs=saved;
+        if (useful!=(before!=after)) return false;
+    }
+    for (int i=0;i<Count;++i) if (const auto *words=about(i)) {
+        wchar_t text[256]{};
+        TTTOOLINFOW tool{};
+        tool.cbSize=sizeof(tool);
+        tool.hwnd=win;
+        tool.uId=reinterpret_cast<UINT_PTR>(child[i]);
+        tool.lpszText=text;
+        SendMessageW(tip,TTM_GETTEXTW,256,reinterpret_cast<LPARAM>(&tool));
+        if (std::wstring(text)!=words) return false;
+    }
     if (!prefs.autoUpdate) return false;
     click(AutoUpdate);
     if (prefs.autoUpdate) return false;
@@ -1949,7 +2054,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR command,int display) {
         catch (...) { return writeUpdateResult({}); }
     }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_STANDARD_CLASSES};
+    INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_STANDARD_CLASSES|ICC_BAR_CLASSES};
     InitCommonControlsEx(&controls);
     return run(instance,display,command?command:L"");
 }

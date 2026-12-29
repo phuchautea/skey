@@ -364,8 +364,8 @@ inline bool ask(HWND parent,const std::wstring &text,const wchar_t *action,bool 
 // A page of the settings window that edits a table or records shortcuts.
 enum class Panel { Apps, Macros, Shortcuts };
 struct SettingsPanel : Dialog {
-    static constexpr int width=578,tall=534;
-    static constexpr int listRows=10;
+    static constexpr int width=578,tall=494;
+    static constexpr int listRows=9;
     Panel panel;
     Preferences prefs; // the app's own copy may lack the macro table
     std::wstring current;
@@ -412,20 +412,19 @@ struct SettingsPanel : Dialog {
             {I_LIST,26,114,248,34*listRows,L"",LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|LBS_NOINTEGRALHEIGHT},
             {I_NAME,294,132,264,36,macroPage()?L"Viết tắt":L"Tệp .exe",ES_AUTOHSCROLL|(macroPage()?ES_LOWERCASE:0u)}
         };
-        const int foot=macroPage()?400:366;
         if (macroPage()) {
-            fields.push_back({I_VALUE,294,202,264,186,L"Thay bằng",ES_MULTILINE|ES_AUTOVSCROLL|ES_WANTRETURN});
-            fields.push_back({I_NEW,294,foot,80,36,L"Mới"});
+            fields.push_back({I_VALUE,294,202,264,152,L"Thay bằng",ES_MULTILINE|ES_AUTOVSCROLL|ES_WANTRETURN});
+            fields.push_back({I_NEW,294,366,80,36,L"Mới"});
         } else
             for (int i=0;i<4;++i) fields.push_back({I_RULE+i,294,202+38*i,264,38,rules[i]});
-        fields.push_back({I_DELETE,384,foot,80,36,L"Xóa"});
-        fields.push_back({I_SAVE,474,foot,84,36,L"Lưu"});
+        fields.push_back({I_DELETE,384,366,80,36,L"Xóa"});
+        fields.push_back({I_SAVE,474,366,84,36,L"Lưu"});
         if (macroPage()) {
-            fields.push_back({I_IMPORT,20,472,125,36,L"Nhập…"});
-            fields.push_back({I_EXPORT,155,472,125,36,L"Xuất…"});
+            fields.push_back({I_IMPORT,20,438,125,36,L"Nhập…"});
+            fields.push_back({I_EXPORT,155,438,125,36,L"Xuất…"});
         } else {
-            fields.push_back({I_IMPORT,20,472,104,36,L"Chọn tệp…"});
-            fields.push_back({I_CURRENT,134,472,146,36,L"Ứng dụng vừa dùng"});
+            fields.push_back({I_IMPORT,20,438,104,36,L"Chọn tệp…"});
+            fields.push_back({I_CURRENT,134,438,146,36,L"Ứng dụng vừa dùng"});
         }
     }
     std::wstring note() const {
@@ -449,7 +448,7 @@ struct SettingsPanel : Dialog {
             if (GetFocus()==GetDlgItem(w,I_LIST)) c.focus(20,108,260,34*listRows+12,14,p.muted);
             for (auto &f:fields) if (f.input()) c.text(f.label,296,f.y-28,240,26,13,p.muted);
             if (!macroPage()) c.text(L"Quy tắc",296,174,240,26,13,p.muted);
-            c.text(note().c_str(),296,macroPage()?442:408,262,40,13,tone,false,ui::StringAlignmentNear,true);
+            c.text(note().c_str(),296,408,262,40,13,tone,false,ui::StringAlignmentNear,true);
         }
         wells(w,c);
     }
