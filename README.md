@@ -18,11 +18,15 @@
 
 ## Giao diện
 
-### Windows (Fluent UI · Dark & Light Mode)
+### Windows
 
-| Bảng điều khiển chính | Tray Flyout (Click phải khay hệ thống) |
-|---|---|
-| ![SKey Windows UI](docs/win-ui.png) | ![SKey Windows Tray Flyout](docs/win-flyout.png) |
+Mọi tùy chọn gõ nằm ngay trang đầu, nền kính theo chủ đề sáng, tối hoặc theo hệ thống.
+
+![Bảng điều khiển SKey trên Windows, nền tối và nền sáng](docs/win-ui.png)
+
+Nhấn phải biểu tượng ở khay để đổi nhanh:
+
+<p align="center"><img src="docs/win-flyout.png" width="560" alt="Bảng ở khay của SKey trên Windows, nền tối và nền sáng"></p>
 
 ## Kiểm chứng hình thức & Quyền riêng tư
 
