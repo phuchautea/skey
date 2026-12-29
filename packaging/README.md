@@ -30,6 +30,8 @@ Hai chế độ không xử lý phím đồng thời. Việc Hook không cần c
 
 ## macOS 13 trở lên
 
+Cần Xcode 26 trở lên (bản đầy đủ có `actool`) để biên dịch biểu tượng ứng dụng.
+
 ```sh
 bash platform/macos/build.sh
 bash packaging/macos.sh

@@ -1,4 +1,5 @@
 """Packaging must target the same classes, versions and products as the hosts."""
+import json
 from pathlib import Path
 import plistlib
 import re
@@ -24,6 +25,7 @@ def check_agent(plist):
     require(version, [info['CFBundleShortVersionString']])
     if info['LSUIElement'] is not True or info['CFBundleExecutable'] != 'SKey':
         raise ValueError('Expected the SKey menu-bar agent')
+    return info
 
 
 def check_package(package):
@@ -44,7 +46,22 @@ def check_package(package):
                 continue
             if app not in path.parents or path.suffix == '.app':
                 raise ValueError(f'Unexpected package member: {path.relative_to(payload)}')
-        check_agent(app/'Contents/Info.plist')
+        info = check_agent(app/'Contents/Info.plist')
+        resources = app/'Contents/Resources'
+        catalog = json.loads(subprocess.check_output(
+            ['xcrun', 'assetutil', '--info', resources/'Assets.car']))
+        if not any(asset.get('AssetType') == 'IconImageStack' and
+                   asset.get('Name') == info['CFBundleIconName'] for asset in catalog):
+            raise ValueError('Missing macOS app icon in the packaged catalog')
+
+        # Decode the actual legacy file, including the smallest and Retina sizes.
+        icns = (resources/info['CFBundleIconFile']).with_suffix('.icns')
+        frames = Path(directory)/'app.iconset'
+        subprocess.run(['iconutil', '-c', 'iconset', icns, '-o', frames], check=True)
+        for size in (16, 32, 128, 256, 512):
+            for scale in ('', '@2x'):
+                if not (frames/f'icon_{size}x{size}{scale}.png').is_file():
+                    raise ValueError(f'Missing legacy icon size {size}{scale}')
         for arch in ('arm64', 'x86_64'):
             subprocess.run(['xcrun', 'lipo', app/'Contents/MacOS/SKey',
                             '-verify_arch', arch], check=True)

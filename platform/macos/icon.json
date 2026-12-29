@@ -1,0 +1,7 @@
+{
+  "fill": { "solid": "srgb:0.10,0.10,0.10,1.0" },
+  "groups": [
+    { "layers": [{ "image-name": "logo.png" }] }
+  ],
+  "supported-platforms": { "squares": ["macOS"] }
+}

@@ -4,10 +4,12 @@ Leave the system keyboard on ABC. SKey is a menu-bar agent. A HID tap passes ord
 
 ## Build and run
 
-With Xcode 15 or later and Python 3, from the repository root:
+Use full Xcode 26 or later (selected with `xcode-select`) and Python 3. The standalone Command Line Tools lack `actool`. From the repository root:
 
     bash platform/macos/build.sh
     bash packaging/macos.sh
+
+The build stages `platform/shared/logo.png` as the single layer of an Icon Composer document. For new artwork, supply a 1024 × 1024 opaque sRGB PNG with the gradient extending to all four square corners and the mark baked in. Do not add padding, a mask, a rim or an outer shadow. Apple's compiler produces both the native icon catalog and a full set of rounded legacy ICNS sizes. The deployment target remains macOS 13.
 
 The build links the C sources into a universal arm64/x86_64 executable and runs the native slice of the headless Swift smoke suite. It signs the local build ad hoc. The installer puts only SKey.app in Applications. Quit any running copy before upgrading, then open /Applications/SKey.app. Do not run a development copy at the same time.
 

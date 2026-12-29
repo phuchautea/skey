@@ -11,21 +11,25 @@ out=build/macos
 app="$out/SKey.app"
 bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
-icons="$out/SKey.iconset"
+icons="$out/SKey.icon"
 case "$*" in
     ""|--universal) ;;
     *) echo "usage: bash platform/macos/build.sh [--universal]" >&2; exit 2 ;;
 esac
 rm -rf "$app" "$out/SKey Settings.app" "$out/objects" "$icons"
-mkdir -p "$bin" "$res" "$icons"
+mkdir -p "$bin" "$res" "$icons/Assets"
 cp "$src/Info.plist" "$app/Contents/Info.plist"
-plutil -lint "$app/Contents/Info.plist"
 
-for n in 16 32 128 256 512; do
-    sips -z "$n" "$n" platform/shared/logo.png --out "$icons/icon_${n}x${n}.png" >/dev/null
-    sips -z "$((n*2))" "$((n*2))" platform/shared/logo.png --out "$icons/icon_${n}x${n}@2x.png" >/dev/null
-done
-iconutil -c icns "$icons" -o "$res/SKey.icns"
+# Let Apple apply the system mask and render the complete legacy ICNS as well.
+cp "$src/icon.json" "$icons/"
+cp platform/shared/logo.png "$icons/Assets/"
+# actool can reuse a different checkout's working directory across builds.
+xcrun actool "$PWD/$icons" --compile "$PWD/$res" --platform macosx --target-device mac \
+    --minimum-deployment-target "$MACOSX_DEPLOYMENT_TARGET" --app-icon SKey \
+    --standalone-icon-behavior all --output-format human-readable-text \
+    --output-partial-info-plist "$PWD/$out/icon.plist"
+/usr/libexec/PlistBuddy -c "Merge $out/icon.plist" "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist"
 
 for arch in arm64 x86_64; do
     dir="$out/objects/$arch"
