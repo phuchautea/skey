@@ -25,7 +25,7 @@ constexpr DWORD windowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU |
 enum Control {
     Enabled, Method, Traditional, Modern, HookMode, TsfMode, Keyboard, Remember,
     MacrosButton, AppsButton, PreviewButton, KeysButton,
-    Back, Sample, Clear, More, Minimize, ClosePanel, Count
+    Back, Sample, Clear, UpdateButton, More, Minimize, ClosePanel, Count
 };
 enum Command {
     TryTyping=100, ShowKeys, System, Light, Dark,
@@ -52,6 +52,7 @@ constexpr Placement layout[Count] = {
     {228,516,98,68,L"Gõ thử",TryTyping}, {334,516,98,68,L"Bảng phím",ShowKeys},
     {12,10,40,40,L"Quay lại"}, {32,84,336,36,L"Gõ thử"},
     {380,80,40,40,L"Xóa nội dung gõ thử"},
+    {194,10,104,40,L"Cập nhật",InstallUpdate},
     {304,10,40,40,L"Tùy chọn"}, {348,10,40,40,L"Thu nhỏ"}, {392,10,40,40,L"Đóng"}
 };
 constexpr int base = 1000;
@@ -146,6 +147,17 @@ struct App {
     ReleaseInfo available;
     std::shared_ptr<UpdateJob> checking;
 
+    const wchar_t *updateProgress() const {
+        return checking->action==UpdateAction::Install?L"Đang tải…":L"Đang kiểm tra…";
+    }
+    void updateIndicators() {
+        ShowWindow(child[UpdateButton],available.version.empty()?SW_HIDE:SW_SHOWNA);
+        EnableWindow(child[UpdateButton],!checking);
+        InvalidateRect(child[UpdateButton],nullptr,FALSE);
+        RECT header{0,0,px(width),px(60)};
+        InvalidateRect(win,&header,FALSE);
+        if (fly.wnd) InvalidateRect(fly.wnd,nullptr,FALSE);
+    }
     void syncUpdates() {
         const bool enabled=Preferences::read().autoUpdate;
         if (enabled==scheduled) return;
@@ -154,6 +166,7 @@ struct App {
             KillTimer(win,updateTimer);
             scheduled=false;
             available={};
+            updateIndicators();
         }
     }
     void startUpdate(UpdateAction action) {
@@ -168,7 +181,7 @@ struct App {
             checking->action=action;
             if (action==UpdateAction::Install) checking->release=available;
             std::thread(&UpdateJob::run,checking,executable()).detach();
-            if (fly.wnd) InvalidateRect(fly.wnd,nullptr,FALSE);
+            updateIndicators();
         } catch (...) {
             checking.reset();
             if (action!=UpdateAction::Background)
@@ -181,8 +194,8 @@ struct App {
         auto job=std::move(checking);
         const auto &release=job->release;
         if (job->action!=UpdateAction::Background) dismissFlyout();
-        if (fly.wnd) InvalidateRect(fly.wnd,nullptr,FALSE);
         if (job->action==UpdateAction::Install) {
+            updateIndicators();
             if (!job->installer.ready()) {
                 job.reset();
                 MessageBoxW(win,L"Không tải được bộ cài hoặc mã SHA-256 không khớp.",L"SKey",MB_ICONERROR);
@@ -192,10 +205,14 @@ struct App {
             }
             return;
         }
-        bool background=job->action==UpdateAction::Background;
-        if (background && !Preferences::read().autoUpdate) return;
+        const bool background=job->action==UpdateAction::Background;
+        if (background && !Preferences::read().autoUpdate) {
+            updateIndicators();
+            return;
+        }
         if (release.status==UpdateStatus::Current) available={};
         if (!release.version.empty()) available=release;
+        updateIndicators();
         if (background) {
             if (!release.version.empty()) tray.notifyUpdate(win,release);
             return;
@@ -301,7 +318,8 @@ struct App {
             SetWindowPos(win,nullptr,r.left,r.top,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
         }
         for (int i=0;i<Count;++i) {
-            bool visible = i>=More || (page==Home && i<Back) || (page!=Home && i==Back) ||
+            bool visible = i>=More || (i==UpdateButton && !available.version.empty()) ||
+                           (page==Home && i<Back) || (page!=Home && i==Back) ||
                            (page==Preview && (i==Sample || i==Clear));
             ShowWindow(child[i],visible?SW_SHOWNA:SW_HIDE);
         }
@@ -387,7 +405,7 @@ struct App {
         AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
         AppendMenuW(menu,MF_STRING|(prefs.autoUpdate?MF_CHECKED:0),AutoUpdate,L"Tự động kiểm tra cập nhật");
         AppendMenuW(menu,MF_STRING|(checking?MF_GRAYED:0),CheckUpdate,
-                    !checking?L"Kiểm tra cập nhật…":checking->action==UpdateAction::Install?L"Đang tải…":L"Đang kiểm tra…");
+                    checking?updateProgress():L"Kiểm tra cập nhật…");
         AppendMenuW(menu,MF_STRING|MF_GRAYED,0,L"SKey 0.5.1");
         return menu;
     }
@@ -842,22 +860,24 @@ void App::paintFlyout(Paint &c) const {
             const Ink ink=disabled?p.muted:hot?p.blue:p.ink;
             if (hot) c.box(x+2,y,w-4,h,9,down?p.line:p.card);
             c.symbol(id==OpenPanel?0xe713:id==RunAdmin?0xea18:0xe7e8,cx,y+16,17,ink);
+            if (id==OpenPanel && !available.version.empty()) c.dot(cx+7,y+4,8,p.action);
             c.text(disabled?L"Admin ✓":r.name,x,y+27,w,24,13,ink,true,StringAlignmentCenter);
         } else {
-            if (hot) c.box(x+3,y+2,w-6,h-4,8,hoverInk);
-            const bool update=id==CheckUpdate && !available.version.empty() && !checking;
-            const auto ink=update?p.blue:selectable(i)?p.ink:p.muted;
+            const bool update=id==CheckUpdate && !available.version.empty();
+            if (update) c.box(x+5,y+3,w-10,h-6,16,hot?p.blue:p.action,down?p.ink:0);
+            else if (hot) c.box(x+3,y+2,w-6,h-4,8,hoverInk);
+            const auto ink=update?inkOnAccent:selectable(i)?p.ink:p.muted;
+            const auto iconInk=update?inkOnAccent:p.muted;
             c.symbol(id==ShowMacros?0xe765:id==ShowApps?0xe71d:id==StartWindows?0xe768:0xe72c,
-                     x+20,cy,16,update?p.blue:p.muted);
+                     x+20,cy,16,iconInk);
             std::wstring label=r.name;
-            if (update) label=L"Cập nhật "+available.label()+L"…";
-            if (id==CheckUpdate && checking)
-                label=checking->action==UpdateAction::Install?L"Đang tải…":L"Đang kiểm tra…";
+            if (id==CheckUpdate && checking) label=updateProgress();
+            else if (update) label=L"Cập nhật v"+std::wstring(available.version.begin(),available.version.end());
             c.text(label.c_str(),x+36,y,w-(id==StartWindows?88:68),h,14,ink,update);
             if (id==StartWindows) {
                 c.box(x+w-48,cy-10,36,20,10,fly.startup?p.action:p.card,fly.startup?0:p.muted);
                 c.dot(x+w-(fly.startup?29:45),cy-7,14,fly.startup?inkOnAccent:p.muted);
-            } else c.symbol(0xe76c,x+w-18,cy,11,p.muted);
+            } else c.symbol(0xe76c,x+w-18,cy,11,iconInk);
         }
         if (i==fly.focus) {
             auto stateBefore=c.g.Save();
@@ -875,10 +895,12 @@ void App::paint(Paint &c) {
         DrawIconEx(dc,px(brand),px(16),badge,px(28),px(28),0,nullptr,DI_NORMAL);
         c.g.ReleaseHDC(dc);
     }
-    c.text(L"SKey",brand+36,0,60,60,17,p.ink,true);
-    if (page!=Home) {
+    const auto title=page==Preview?L"Gõ thử":L"Bảng phím";
+    const bool compact=page!=Home && !available.version.empty();
+    c.text(compact?title:L"SKey",brand+36,0,96,60,17,p.ink,true);
+    if (page!=Home && !compact) {
         c.line(156,20,156,40,p.line);
-        c.text(page==Preview?L"Gõ thử":L"Bảng phím",168,0,132,60,16,p.ink,true);
+        c.text(title,168,0,132,60,16,p.ink,true);
     }
     if (page==Home) {
         c.box(16,60,cardWidth,80,12,p.card,p.line);
@@ -939,7 +961,16 @@ void App::paint(Paint &c) {
 void App::button(Paint &c,int id,UINT flags) const {
     const auto &r=layout[id];
     const bool hot=hover==id || (flags&ODS_SELECTED);
-    if (id==Back || id==Clear || id>=More) {
+    if (id==UpdateButton) {
+        const auto ink=dark?p.paper:p.card;
+        c.box(1,4,r.w-2,r.h-8,16,hot?p.blue:p.action);
+        if (checking) {
+            c.text(updateProgress(),0,0,r.w,r.h,13,ink,true,StringAlignmentCenter);
+        } else {
+            c.symbol(0xe72c,19,20,14,ink);
+            c.text(r.name,30,0,r.w-32,r.h,14,ink,true);
+        }
+    } else if (id==Back || id==Clear || id>=More) {
         const bool danger=id==ClosePanel && hot;
         if (hot) c.box(2,2,36,36,8,danger?0xc42b1c:p.line);
         if (id==Minimize) c.line(14,20,26,20,p.ink,1.4f);
@@ -1184,7 +1215,7 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         const auto &item=*reinterpret_cast<DRAWITEMSTRUCT *>(l);
         const int id=static_cast<int>(item.CtlID)-base;
         if (item.CtlType!=ODT_BUTTON || id<0 || id>=Count) return FALSE;
-        const bool canvas=id>=More || (id>=MacrosButton && id<=Back);
+        const bool canvas=id>=UpdateButton || (id>=MacrosButton && id<=Back);
         buffered(item.hDC,item.rcItem,a->zoom(),canvas?a->p.paper:a->p.card,
                  [&](Paint &c) { a->button(c,id,item.itemState); });
         return TRUE;
@@ -1255,7 +1286,11 @@ bool App::checkButtons() {
     bool ok=old!=nullptr;
     RECT bounds[Count]{};
     for (int i=0;ok && i<Count;++i) {
-        if (i>=Back && i<More) continue;
+        if (i>=Back && i<UpdateButton) continue;
+        if (i==UpdateButton && available.version.empty()) {
+            if (GetWindowLongW(child[i],GWL_STYLE)&WS_VISIBLE) ok=false;
+            continue;
+        }
         RECT &r=bounds[i];
         GetWindowRect(child[i],&r);
         MapWindowPoints(nullptr,win,reinterpret_cast<POINT *>(&r),2);
@@ -1273,6 +1308,7 @@ bool App::checkButtons() {
         // The shared track touches the inner corners of each segment.
         const int x=i==Modern || i==TsfMode?w-1:0;
         if (GetPixel(dc,x,0)!=surface || GetPixel(dc,x,h-1)!=surface) ok=false;
+        if (i==UpdateButton && GetPixel(dc,px(9),px(20))!=rgb(p.action)) ok=false;
         if (i==Enabled || i==Remember) {
             for (int col=0;col<w;++col) if (GetPixel(dc,col,0)!=surface) ok=false;
             for (int row=0;row<h;++row) if (GetPixel(dc,0,row)!=surface) ok=false;
@@ -1430,6 +1466,11 @@ bool App::checkFlyout() {
             if (pixel(2,2)!=rgb(p.paper) || pixel(171,72)!=rgb(p.action) ||
                 pixel(245,72)!=rgb(p.card) || pixel(28,190)!=rgb(p.action) ||
                 pixel(28,302)!=rgb(p.card) || GetPixel(dc,w-1,h-1)!=rgb(p.paper)) ok=false;
+            if (pixel(246,409)!=rgb(p.card) || pixel(67,450)!=rgb(p.paper)) ok=false;
+            available.version="0.6.0";
+            SendMessageW(fly.wnd,WM_PRINTCLIENT,reinterpret_cast<WPARAM>(dc),PRF_CLIENT);
+            if (pixel(246,409)!=rgb(p.action) || pixel(67,450)!=rgb(p.action)) ok=false;
+            available={};
         }
         SelectObject(dc,old);
         DeleteObject(bitmap);
@@ -1479,6 +1520,8 @@ bool App::check() {
     click(AutoUpdate);
     if (prefs.autoUpdate) return false;
     available.version="0.6.0";
+    updateIndicators();
+    if (hit(240,30)!=HTCLIENT || layout[UpdateButton].command!=InstallUpdate) return false;
     popup=makeMenu();
     if (!popup) return false;
     wchar_t title[80]{};
@@ -1489,6 +1532,8 @@ bool App::check() {
     DestroyMenu(popup);
     if (!updateMenu) return false;
     available={};
+    updateIndicators();
+    if (hit(240,30)!=HTCAPTION) return false;
     click(AutoUpdate);
     click(SetTelex);
     click(TryTyping);
@@ -1601,6 +1646,13 @@ bool App::check() {
         if (dark || !checkButtons()) return false;
         click(Dark);
         if (!dark || !checkButtons()) return false;
+        available.version="0.6.0";
+        updateIndicators();
+        if (!checkButtons()) return false;
+        click(Light);
+        if (!checkButtons()) return false;
+        available={};
+        updateIndicators();
     }
     dpi=original;
     position();

@@ -180,11 +180,9 @@ static int modify_shape(uint32_t *p, nucleus v, unsigned n, int telex, uint32_t 
     return KEEP;
 }
 
-static int stroke(uint32_t *p, unsigned n, int telex)
+/* Both Telex d and VNI 9 modify only the initial, even after a coda. */
+static int stroke(uint32_t *c)
 {
-    /* Telex dd must be adjacent. VNI 9 may follow the vowel. */
-    if (!n) return KEEP;
-    uint32_t *c = p + (telex ? n-1 : 0);
     if (*c == 'd' || *c == 'D') {
         *c = *c == 'd' ? 0x111u : 0x110u;
         return CHANGED;
@@ -216,7 +214,7 @@ void sk_compose(sk_state *s, uint32_t key)
         return;
     }
     int result = KEEP;
-    if (k == (uint32_t)(telex ? 'd' : '9')) result = stroke(p, n, telex);
+    if (k == (uint32_t)(telex ? 'd' : '9')) result = stroke(p);
     const nucleus v = find_nucleus(p, n);
     if (result == KEEP && v.end) {
         const unsigned tone = tone_key(s->method, k);
