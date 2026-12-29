@@ -168,7 +168,7 @@ static void inputPolicies() {
 
 #ifdef _WIN32
     Preferences p;
-    CHECK(p.flags() == 0);
+    CHECK(p.flags() == (SK_NO_SPELL | SK_NO_RESTORE));
     p.games = p.remember = p.macros = p.macrosOff = true;
     p.entries=std::make_shared<Macros>(Macros{{L"as",L"Hello \U0001F600"}});
     p.apply(RememberE, false);

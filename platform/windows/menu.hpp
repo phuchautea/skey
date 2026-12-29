@@ -23,7 +23,7 @@ class Menu {
     UINT dpi;
     Palette p{};
     std::vector<Row> rows;
-    int w=0,h=0,hot=-1;
+    int w=0,h=0,hot=-1,tail=12; // room right of the hints
     UINT chosen=0;
     bool done=false,visible=true;
 
@@ -55,11 +55,13 @@ class Menu {
             row.checked=(info.fState&MFS_CHECKED)!=0;
             row.y=y;
             y+=row.height();
+            if (row.checked) tail=34;
             int wide=c.measure(row.text.c_str(),14).cx+68;
             if (!row.hint.empty()) wide+=c.measure(row.hint.c_str(),13).cx;
             w=std::max(w,wide);
             rows.push_back(std::move(row));
         }
+        w+=tail-12;
         h=y+inset;
     }
     void light(int row) {
@@ -130,7 +132,7 @@ class Menu {
             if (static_cast<int>(i)==hot) c.box(inset,row.y,w-2*inset,34,8,p.hover);
             const Ink ink=row.off?p.muted:p.ink;
             c.text(row.text.c_str(),inset+12,row.y,w-inset-44,34,14,ink);
-            c.text(row.hint.c_str(),inset+12,row.y,w-2*inset-24,34,13,p.muted,false,StringAlignmentFar);
+            c.text(row.hint.c_str(),inset+12,row.y,w-2*inset-12-tail,34,13,p.muted,false,StringAlignmentFar);
             if (row.checked) c.symbol(Glyph::Check,w-inset-18,row.y+17,13,ink);
         }
     }

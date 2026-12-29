@@ -161,7 +161,7 @@ struct Preferences {
     bool enabled=true, escape=true, modern=false;
     uint8_t method=default_method;
     unsigned theme=0;
-    bool spelling=true, freeTone=true, fjwz=false;
+    bool spelling=false, freeTone=true, fjwz=false;
     static constexpr DWORD spellingOff=128|256; // Formerly independent opt-outs.
     bool macros=false, macrosOff=false, autocomplete=true, resume=true;
     bool remember=false, games=true, autoUpdate=true;

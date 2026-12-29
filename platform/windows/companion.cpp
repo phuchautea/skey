@@ -44,6 +44,8 @@ enum Command {
     ToggleMacros, ToggleRemember, ToggleTheme, Vietnamese, English, AppRule
 };
 constexpr const wchar_t *methods[]={L"Telex",L"VNI",L"Simple Telex 1",L"Simple Telex 2"};
+// What a lone w does is all that separates the three kinds of Telex.
+constexpr const wchar_t *examples[]={L"w → ư, tw → tư",L"",L"w → w, tw → tw",L"w → w, tw → tư"};
 constexpr const wchar_t *appModes[]={L"Theo mặc định",L"Luôn Việt",L"Luôn Anh",L"Loại trừ"};
 struct Placement {
     int x,y,w,h;
@@ -62,7 +64,7 @@ constexpr Placement layout[Count] = {
     {638,336,120,36,L"Mở…",WindowsSettings,GeneralPage},
     {470,428,96,40,L"Hệ thống",System,GeneralPage}, {566,428,96,40,L"Sáng",Light,GeneralPage},
     {662,428,96,40,L"Tối",Dark,GeneralPage},
-    {566,96,192,40,L"Kiểu gõ",0,RulesPage},
+    {494,96,264,40,L"Kiểu gõ",0,RulesPage},
     {566,144,96,40,L"Hòa",0,RulesPage}, {662,144,96,40,L"Hoà",0,RulesPage},
     {566,192,96,40,L"Hook",UseHook,RulesPage}, {662,192,96,40,L"IME",UseTSF,RulesPage},
     {244,274,522,44,L"Tự khôi phục từ tiếng Anh",Spelling,RulesPage},
@@ -395,7 +397,8 @@ struct App {
     HMENU methodMenu() const {
         auto menu=CreatePopupMenu();
         if (!menu) return nullptr;
-        for (int i=0;i<4;++i) AppendMenuW(menu,MF_STRING,SetTelex+i,methods[i]);
+        for (int i=0;i<4;++i)
+            AppendMenuW(menu,MF_STRING,SetTelex+i,(methods[i]+std::wstring(L"\t")+examples[i]).c_str());
         CheckMenuRadioItem(menu,SetTelex,SimpleTwo,SetTelex+prefs.method,MF_BYCOMMAND);
         return menu;
     }
@@ -965,6 +968,7 @@ void App::button(Paint &c,int id,UINT flags) const {
         c.raised(1,2,r.w-2,35,10,p,p.raised);
         if (hot) c.box(1,2,r.w-2,35,10,p.hover);
         c.text(methods[prefs.method],14,0,r.w-50,r.h-1,14,p.ink);
+        c.text(examples[prefs.method],14,0,r.w-48,r.h-1,13,p.muted,false,StringAlignmentFar);
         c.symbol(Glyph::Up,r.w-20,15,8,p.muted);
         c.symbol(Glyph::Down,r.w-20,24,8,p.muted);
     } else if (id==ChordButton) {
@@ -1604,6 +1608,9 @@ bool App::check() {
                         nullptr,&root,&created)!=ERROR_SUCCESS) return false;
     if (created!=REG_CREATED_NEW_KEY) { RegCloseKey(root); return false; }
     bool ok=RegOverridePredefKey(HKEY_CURRENT_USER,root)==ERROR_SUCCESS;
+    // A new account starts without spelling checks. The checks below need them.
+    ok=ok && prefs.flags()==(SK_NO_SPELL|SK_NO_RESTORE);
+    click(Spelling);
     ok=ok && checkPanels() && checkTraySettings() && checkFlyout() && checkMenu() && checkWindow();
     if (RegOverridePredefKey(HKEY_CURRENT_USER,nullptr)!=ERROR_SUCCESS) ok=false;
     RegCloseKey(root);
@@ -1917,7 +1924,8 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
                 SetFocus(app.child[app.page]);
                 continue;
             }
-            if (GetKeyState(VK_CONTROL)<0 && msg.wParam>='1' && msg.wParam<'1'+AnyPage) {
+            // AltGr types a character in the edits and also reports Ctrl.
+            if (GetKeyState(VK_CONTROL)<0 && GetKeyState(VK_MENU)>=0 && msg.wParam>='1' && msg.wParam<'1'+AnyPage) {
                 app.show(static_cast<Page>(msg.wParam-'1'));
                 continue;
             }
