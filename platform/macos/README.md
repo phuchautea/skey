@@ -4,7 +4,9 @@ Leave the system keyboard on ABC. SKey is a menu-bar agent. A HID tap passes ord
 
 ## Build and run
 
-Use full Xcode 26 or later (selected with `xcode-select`) and Python 3. The standalone Command Line Tools lack `actool`. From the repository root:
+Use **full Xcode 26 or later** for the Swift compiler, macOS SDK and Icon Composer support in `actool`. Standalone Command Line Tools do not include `actool`. Run `xcrun actool --version --output-format human-readable-text` to check the selected toolchain. If needed, set `DEVELOPER_DIR` to the Xcode installation’s `Contents/Developer` directory. Python 3 is required for packaging.
+
+From the repository root:
 
     bash platform/macos/build.sh
     bash packaging/macos.sh

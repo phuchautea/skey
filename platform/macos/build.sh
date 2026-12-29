@@ -16,6 +16,16 @@ case "$*" in
     ""|--universal) ;;
     *) echo "usage: bash platform/macos/build.sh [--universal]" >&2; exit 2 ;;
 esac
+
+# Check the selected toolchain before removing the last successful build.
+if ! actool_version=$(xcrun actool --version --output-format human-readable-text 2>/dev/null |
+    awk '$1 == "short-bundle-version:" { print $2 }') ||
+    [[ ! "$actool_version" =~ ^[0-9]+(\.|$) ]] || (( ${actool_version%%.*} < 26 )); then
+    echo "SKey's .icon requires actool from full Xcode 26 or later (found: ${actool_version:-unavailable})." >&2
+    echo "Select Xcode with DEVELOPER_DIR or xcode-select; Command Line Tools alone are insufficient." >&2
+    exit 1
+fi
+
 rm -rf "$app" "$out/SKey Settings.app" "$out/objects" "$icons"
 mkdir -p "$bin" "$res" "$icons/Assets"
 cp "$src/Info.plist" "$app/Contents/Info.plist"
