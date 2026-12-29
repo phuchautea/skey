@@ -16,12 +16,13 @@ using namespace ui;
 using namespace sk_win;
 constexpr wchar_t version[]=L"0.5.2";
 // The sidebar ends at side, pages start below strip and cards at inset.
-constexpr int width=800,height=560,side=216,strip=60;
-constexpr int inset=side+20,cardWidth=width-6-20-inset;
-enum Page { GeneralPage, RulesPage, AppsPage, MacrosPage, KeysPage, PreviewPage, AboutPage, AnyPage };
+constexpr int width=794,height=560,side=216,strip=60;
+constexpr int inset=side+20,cardWidth=width-20-inset;
+// What SKey is for comes first, what Windows needs from it near the end.
+enum Page { TypingPage, AppsPage, MacrosPage, KeysPage, PreviewPage, SystemPage, AboutPage, AnyPage };
 constexpr struct { const wchar_t *name; Glyph icon; } pages[]={
-    {L"Chung",Glyph::Gear}, {L"Kiểu gõ & Quy tắc",Glyph::Keys}, {L"Ứng dụng",Glyph::Apps},
-    {L"Gõ tắt (Macro)",Glyph::Flash}, {L"Phím tắt",Glyph::Chord}, {L"Gõ thử",Glyph::Write},
+    {L"Kiểu gõ",Glyph::Keys}, {L"Ứng dụng",Glyph::Apps}, {L"Gõ tắt (Macro)",Glyph::Flash},
+    {L"Phím tắt",Glyph::Chord}, {L"Gõ thử",Glyph::Write}, {L"Hệ thống",Glyph::Gear},
     {L"Cập nhật & Giới thiệu",Glyph::Info}
 };
 constexpr DWORD windowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU |
@@ -29,11 +30,12 @@ constexpr DWORD windowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU |
 // The sidebar takes the first controls, one per page. The rest follow the eye,
 // which is also their tab order.
 enum Control {
-    Enabled=AnyPage, ChordButton, StartupSwitch, AdminButton, KeyboardButton,
-    SystemTheme, LightTheme, DarkTheme,
-    Method, Traditional, Modern, HookMode, TsfMode,
+    TypeVietnamese=AnyPage, TypeEnglish, HookMode, TsfMode,
+    TelexMethod, VniMethod, SimpleOneMethod, SimpleTwoMethod,
+    ChordButton, Traditional, Modern,
     SpellingSwitch, FreeSwitch, InitialsSwitch, SuggestSwitch, ResumeSwitch,
-    Sample, Clear, UpdateSwitch, CheckButton, ReleaseButton,
+    Sample, Clear, StartupSwitch, AdminButton, KeyboardButton,
+    SystemTheme, LightTheme, DarkTheme, UpdateSwitch, CheckButton, ReleaseButton,
     UpdateButton, Minimize, ClosePanel, Count
 };
 enum Command {
@@ -43,9 +45,8 @@ enum Command {
     ToggleHere, Quit, UseTSF, UseHook, AutoUpdate, InstallUpdate, StartWindows, RunAdmin,
     ToggleMacros, ToggleRemember, ToggleTheme, Vietnamese, English, AppRule
 };
-constexpr const wchar_t *methods[]={L"Telex",L"VNI",L"Simple Telex 1",L"Simple Telex 2"};
 // What a lone w does is all that separates the three kinds of Telex.
-constexpr const wchar_t *examples[]={L"w → ư, tw → tư",L"",L"w → w, tw → tw",L"w → w, tw → tư"};
+constexpr const wchar_t *examples[]={L"w → ư, tw → tư",L"a1 → á, d9 → đ",L"w → w, tw → tw",L"w → w, tw → tư"};
 constexpr const wchar_t *appModes[]={L"Theo mặc định",L"Luôn Việt",L"Luôn Anh",L"Loại trừ"};
 struct Placement {
     int x,y,w,h;
@@ -57,23 +58,24 @@ constexpr Placement layout[Count] = {
     {10,72,196,36,pages[0].name}, {10,112,196,36,pages[1].name}, {10,152,196,36,pages[2].name},
     {10,192,196,36,pages[3].name}, {10,232,196,36,pages[4].name}, {10,272,196,36,pages[5].name},
     {10,312,196,36,pages[6].name},
-    {706,84,60,40,L"Bật bộ gõ",0,GeneralPage},
-    {490,190,268,40,L"Phím chuyển Việt / Anh",OpenPage+KeysPage,GeneralPage},
-    {244,236,522,44,L"Khởi động cùng Windows",StartWindows,GeneralPage},
-    {638,288,120,36,L"Chạy Admin",RunAdmin,GeneralPage},
-    {638,336,120,36,L"Mở…",WindowsSettings,GeneralPage},
-    {470,428,96,40,L"Hệ thống",System,GeneralPage}, {566,428,96,40,L"Sáng",Light,GeneralPage},
-    {662,428,96,40,L"Tối",Dark,GeneralPage},
-    {494,96,264,40,L"Kiểu gõ",0,RulesPage},
-    {566,144,96,40,L"Hòa",0,RulesPage}, {662,144,96,40,L"Hoà",0,RulesPage},
-    {566,192,96,40,L"Hook",UseHook,RulesPage}, {662,192,96,40,L"IME",UseTSF,RulesPage},
-    {244,274,522,44,L"Tự khôi phục từ tiếng Anh",Spelling,RulesPage},
-    {244,318,522,44,L"Đặt dấu tự do",FreeTone,RulesPage},
-    {244,362,522,44,L"Cho phép F, J, W, Z làm phụ âm đầu",FJWZ,RulesPage},
-    {244,444,522,44,L"Hỗ trợ ô có gợi ý",Suggest,RulesPage},
-    {244,488,522,44,L"Sửa dấu từ vừa chốt",Resume,RulesPage},
+    {236,64,160,44,L"Tiếng Việt",0,TypingPage}, {396,64,160,44,L"Tiếng Anh",0,TypingPage},
+    {570,64,102,44,L"Hook",UseHook,TypingPage}, {672,64,102,44,L"IME",UseTSF,TypingPage},
+    {236,122,134,60,L"Telex",SetTelex,TypingPage}, {370,122,135,60,L"VNI",SetVni,TypingPage},
+    {505,122,134,60,L"Simple Telex 1",SimpleOne,TypingPage}, {639,122,135,60,L"Simple Telex 2",SimpleTwo,TypingPage},
+    {490,232,268,40,L"Phím chuyển Việt / Anh",OpenPage+KeysPage,TypingPage},
+    {566,278,96,36,L"Hòa",0,TypingPage}, {662,278,96,36,L"Hoà",0,TypingPage},
+    {244,318,522,44,L"Tự khôi phục từ tiếng Anh",Spelling,TypingPage},
+    {244,362,522,44,L"Đặt dấu tự do",FreeTone,TypingPage},
+    {244,406,522,44,L"Cho phép F, J, W, Z làm phụ âm đầu",FJWZ,TypingPage},
+    {244,450,522,44,L"Hỗ trợ ô có gợi ý",Suggest,TypingPage},
+    {244,494,522,44,L"Sửa dấu từ vừa chốt",Resume,TypingPage},
     {254,78,452,34,L"Gõ thử",0,PreviewPage},
     {722,74,40,40,L"Xóa nội dung gõ thử",0,PreviewPage},
+    {244,98,522,48,L"Khởi động cùng Windows",StartWindows,SystemPage},
+    {638,152,120,36,L"Chạy Admin",RunAdmin,SystemPage},
+    {638,200,120,36,L"Mở…",WindowsSettings,SystemPage},
+    {470,294,96,40,L"Hệ thống",System,SystemPage}, {566,294,96,40,L"Sáng",Light,SystemPage},
+    {662,294,96,40,L"Tối",Dark,SystemPage},
     {244,204,522,44,L"Tự động kiểm tra cập nhật",AutoUpdate,AboutPage},
     {638,256,120,36,L"Kiểm tra…",CheckUpdate,AboutPage},
     {638,304,120,36,L"Mở GitHub",OpenReleases,AboutPage},
@@ -81,7 +83,7 @@ constexpr Placement layout[Count] = {
     {700,10,40,40,L"Thu nhỏ"}, {744,10,40,40,L"Đóng"}
 };
 constexpr bool switches(int id) {
-    return id==Enabled || id==StartupSwitch || id==UpdateSwitch || (id>=SpellingSwitch && id<=ResumeSwitch);
+    return id==StartupSwitch || id==UpdateSwitch || (id>=SpellingSwitch && id<=ResumeSwitch);
 }
 constexpr bool pushes(int id) {
     return id==AdminButton || id==KeyboardButton || id==CheckButton || id==ReleaseButton;
@@ -89,9 +91,10 @@ constexpr bool pushes(int id) {
 // The first control of a shared track and the number of its segments.
 struct Track { int first,count; };
 constexpr Track track(int id) {
-    return id>=SystemTheme && id<=DarkTheme?Track{SystemTheme,3}:
-           id==Traditional || id==Modern?Track{Traditional,2}:
-           id==HookMode || id==TsfMode?Track{HookMode,2}:Track{id,0};
+    for (const Track t:{Track{TypeVietnamese,2},Track{HookMode,2},Track{TelexMethod,4},
+                        Track{Traditional,2},Track{SystemTheme,3}})
+        if (id>=t.first && id<t.first+t.count) return t;
+    return {id,0};
 }
 constexpr int base = 1000;
 
@@ -121,7 +124,7 @@ struct Flyout {
         {14,244,284,38,L"Bảng gõ tắt…",OpenPage+MacrosPage}, {14,282,284,38,L"Ứng dụng…",OpenPage+AppsPage},
         {14,320,284,38,L"Khởi động cùng Windows",StartWindows},
         {14,358,284,38,L"Kiểm tra cập nhật…",CheckUpdate},
-        {6,410,100,56,L"Cài đặt",OpenPage+GeneralPage}, {106,410,100,56,L"Chạy Admin",RunAdmin},
+        {6,410,100,56,L"Cài đặt",OpenPage+TypingPage}, {106,410,100,56,L"Chạy Admin",RunAdmin},
         {206,410,100,56,L"Thoát",Quit}
     };
     static constexpr int count=static_cast<int>(std::size(items));
@@ -145,7 +148,7 @@ struct App {
     HINSTANCE instance = nullptr;
     HWND win = nullptr;
     HWND child[Count]{};
-    Page page = GeneralPage;
+    Page page = TypingPage;
     std::unique_ptr<SettingsPanel> panel;
     int hover = -1;
     UINT dpi = 96;
@@ -286,7 +289,7 @@ struct App {
     int px(int x) const { return MulDiv(x,static_cast<int>(dpi),96); }
     float zoom() const { return static_cast<float>(dpi)/96.f; }
     HWND first() const {
-        constexpr int control[]={Enabled,Method,0,0,0,Sample,UpdateSwitch};
+        constexpr int control[]={TypeVietnamese,0,0,0,Sample,StartupSwitch,UpdateSwitch};
         return panel?GetNextDlgTabItem(panel->wnd,nullptr,FALSE):child[control[page]];
     }
     RECT frame() const {
@@ -366,13 +369,13 @@ struct App {
         if (GetActiveWindow()==win && !IsWindowVisible(GetFocus())) SetFocus(child[page]);
     }
     bool selected(int id) const {
-        return id==page || id==(prefs.modern?Modern:Traditional) ||
+        return id==page || id==(prefs.enabled?TypeVietnamese:TypeEnglish) ||
+               id==TelexMethod+prefs.method || id==(prefs.modern?Modern:Traditional) ||
                id==(prefs.backend==InputBackend::Hook?HookMode:TsfMode) ||
                id==SystemTheme+static_cast<int>(prefs.theme);
     }
     bool on(int id) const {
         switch (id) {
-        case Enabled: return prefs.enabled;
         case StartupSwitch: return startup;
         case SpellingSwitch: return prefs.spelling;
         case FreeSwitch: return prefs.freeTone;
@@ -387,20 +390,11 @@ struct App {
             std::wstring name=layout[id].name;
             if (id==Sample) continue;
             if (switches(id)) name+=on(id)?L" đang bật":L" đang tắt";
-            else if (id==Method) name+=L" · "+std::wstring(methods[prefs.method]);
             else if (id==ChordButton) name+=L" · "+chordName(prefs.toggleKey);
             else if (id==KeyboardButton) name=L"Mở cài đặt bàn phím của Windows";
             else if ((id<AnyPage || track(id).count) && selected(id)) name+=L", đã chọn";
             SetWindowTextW(child[id],name.c_str());
         }
-    }
-    HMENU methodMenu() const {
-        auto menu=CreatePopupMenu();
-        if (!menu) return nullptr;
-        for (int i=0;i<4;++i)
-            AppendMenuW(menu,MF_STRING,SetTelex+i,(methods[i]+std::wstring(L"\t")+examples[i]).c_str());
-        CheckMenuRadioItem(menu,SetTelex,SimpleTwo,SetTelex+prefs.method,MF_BYCOMMAND);
-        return menu;
     }
     void openPanel(Page target) {
         dismissFlyout();
@@ -411,23 +405,11 @@ struct App {
             SetFocus(first());
         }
     }
-    void pickMethod() {
-        if (testing || !IsWindowEnabled(win)) return;
-        RECT r{};
-        GetWindowRect(child[Method],&r);
-        HMENU popup=methodMenu();
-        if (!popup) return;
-        SetForegroundWindow(win);
-        const auto id=static_cast<int>(Menu(win,dark,dpi).track(popup,r,true));
-        DestroyMenu(popup);
-        if (id) click(id);
-    }
     void click(int id) {
         if (id==Minimize) { ShowWindow(win,SW_MINIMIZE); return; }
         if (id==ClosePanel) { PostMessageW(win,WM_CLOSE,0,0); return; }
         if (id<AnyPage) { show(static_cast<Page>(id)); return; }
         if (id>=OpenPage && id<OpenPage+AnyPage) { openPanel(static_cast<Page>(id-OpenPage)); return; }
-        if (id==Method) { pickMethod(); return; }
         if (id==StartWindows) {
             if (testing) return;
             Startup entry;
@@ -505,7 +487,7 @@ struct App {
                 }
                 reload();
                 return;
-            case Enabled: prefs.enabled=!prefs.enabled; break;
+            case TypeVietnamese: case TypeEnglish: prefs.enabled=id==TypeVietnamese; break;
             case ToggleRemember: prefs.remember=!prefs.remember; break;
             case Spelling: prefs.spelling=!prefs.spelling; break;
             case ToggleMacros: prefs.macros=!prefs.macros; break;
@@ -832,13 +814,13 @@ void App::paintFlyout(Paint &c) const {
             if (hot) c.box(x,y+2,w,h-4,radius,lift);
             c.text(fly.context.c_str(),x+4,y,w-32,h,13,tray.effective.excluded?p.amber:p.muted);
             c.symbol(Glyph::Next,x+w-18,cy,10,p.muted);
-        } else if (id==OpenPage+GeneralPage || id==RunAdmin || id==Quit) {
+        } else if (id==OpenPage+TypingPage || id==RunAdmin || id==Quit) {
             const bool disabled=id==RunAdmin && admin;
             const Ink ink=disabled?p.muted:p.ink;
             radius=12;
             if (hot) c.box(x+3,y-2,w-6,h,radius,lift);
-            c.symbol(id==OpenPage+GeneralPage?Glyph::Gear:id==RunAdmin?Glyph::Shield:Glyph::Power,cx,y+16,17,ink);
-            if (id==OpenPage+GeneralPage && !available.version.empty()) c.dot(REAL(cx+8),REAL(y+9),3.5f,p.amber);
+            c.symbol(id==OpenPage+TypingPage?Glyph::Gear:id==RunAdmin?Glyph::Shield:Glyph::Power,cx,y+16,17,ink);
+            if (id==OpenPage+TypingPage && !available.version.empty()) c.dot(REAL(cx+8),REAL(y+9),3.5f,p.amber);
             c.text(disabled?L"Admin ✓":r.name,x,y+27,w,24,13,ink,false,StringAlignmentCenter);
         } else {
             const bool update=id==CheckUpdate && !available.version.empty();
@@ -859,7 +841,7 @@ void App::paintFlyout(Paint &c) const {
 }
 
 void App::scene(Paint &c) const {
-    c.canvas(width,height,p,6,side);
+    c.canvas(width,height,p,side);
     c.logo(22,17,26);
     c.text(L"SKey",58,0,140,60,17,p.ink,true);
     c.text(version,24,height-42,120,28,13,p.muted);
@@ -869,28 +851,17 @@ void App::scene(Paint &c) const {
         c.box(inset,y,cardWidth,rows*row,16,p.card);
         for (int i=1;i<rows;++i) c.divider(inset+16,y+i*row,cardWidth-32,p.line);
     };
-    auto label=[&](const wchar_t *text,int y) { c.text(text,inset+16,y,300,48,14,p.ink); };
-    if (page==GeneralPage) {
-        c.box(inset,64,cardWidth,80,16,p.card);
-        if (prefs.enabled) c.raised(inset+16,80,48,48,12,p,p.solid);
-        else c.box(inset+16,80,48,48,12,p.well);
-        c.symbol(Glyph::Keys,inset+40,104,22,prefs.enabled?p.onSolid:p.muted);
-        c.text(L"Tiếng Việt",inset+80,77,300,30,20,p.ink,true);
-        c.text((std::wstring(methods[prefs.method])+(prefs.backend==InputBackend::Hook?L" · Hook":L" · IME")).c_str(),
-               inset+81,105,300,24,14,p.muted);
-        group(L"Hệ thống",186,4,48);
-        label(layout[ChordButton].name,186);
-        label(L"Chạy với quyền Admin",282);
-        label(L"Bàn phím của Windows",330);
-        group(L"Giao diện",420,1,56);
-        label(L"Chủ đề",424);
-    } else if (page==RulesPage) {
-        group(L"Cách nhập",92,3,48);
-        label(L"Kiểu gõ",92);
-        label(L"Đặt dấu",140);
-        label(L"Chế độ nhập",188);
-        group(L"Khi gõ",274,3,44);
-        group(L"Tương thích",444,2,44);
+    auto label=[&](const wchar_t *text,int y,int h=48) { c.text(text,inset+16,y,300,h,14,p.ink); };
+    if (page==TypingPage) {
+        group(L"Khi gõ",230,7,44);
+        label(layout[ChordButton].name,230,44);
+        label(L"Đặt dấu",274,44);
+    } else if (page==SystemPage) {
+        group(L"Windows",98,3,48);
+        label(L"Chạy với quyền Admin",146);
+        label(L"Bàn phím của Windows",194);
+        group(L"Giao diện",286,1,56);
+        label(L"Chủ đề",290);
     } else if (page==AboutPage) {
         c.box(inset,64,cardWidth,88,16,p.card);
         c.logo(inset+16,80,56);
@@ -947,11 +918,14 @@ void App::button(Paint &c,int id,UINT flags) const {
         c.symbol(pages[id].icon,20,17,16,id==page || hot?p.ink:p.muted);
         c.text(r.name,40,0,r.w-44,r.h-2,14,p.ink,id==page);
     } else if (switches(id)) {
-        if (id!=Enabled) c.text(r.name,8,0,440,r.h,14,p.ink);
-        c.toggle(r.w-48,id==Enabled?9:11,p,on(id),hot,id==sliding?GetTickCount()-slideStart:slideDuration);
+        c.text(r.name,8,0,440,r.h,14,p.ink);
+        c.toggle(r.w-48,r.h/2-11,p,on(id),hot,id==sliding?GetTickCount()-slideStart:slideDuration);
     } else if (track(id).count) {
         const auto group=track(id);
-        c.segment(id-group.first,group.count,r.w,r.h,r.name,p,selected(id),hot);
+        const auto &from=layout[group.first],&to=layout[group.first+group.count-1];
+        c.segment(r.x-from.x,to.x+to.w-from.x,r.w,r.h,r.name,
+                  group.first==TelexMethod?examples[id-TelexMethod]:nullptr,p,selected(id),hot,
+                  group.first==TypeVietnamese);
     } else if (pushes(id)) {
         const bool offer=id==CheckButton && !available.version.empty();
         c.push(r.w,r.h,id==CheckButton && checking?updateProgress():offer?L"Cập nhật":
@@ -964,13 +938,6 @@ void App::button(Paint &c,int id,UINT flags) const {
             c.symbol(Glyph::Sync,18,20,13,p.amber);
             c.text(r.name,31,0,r.w-33,r.h-1,14,p.amber,true);
         }
-    } else if (id==Method) {
-        c.raised(1,2,r.w-2,35,10,p,p.raised);
-        if (hot) c.box(1,2,r.w-2,35,10,p.hover);
-        c.text(methods[prefs.method],14,0,r.w-50,r.h-1,14,p.ink);
-        c.text(examples[prefs.method],14,0,r.w-48,r.h-1,13,p.muted,false,StringAlignmentFar);
-        c.symbol(Glyph::Up,r.w-20,15,8,p.muted);
-        c.symbol(Glyph::Down,r.w-20,24,8,p.muted);
     } else if (id==ChordButton) {
         const auto chord=chordName(prefs.toggleKey);
         if (!prefs.toggleKey) c.text(chord.c_str(),0,0,r.w,r.h,14,hot?p.ink:p.muted,false,StringAlignmentFar);
@@ -1084,7 +1051,7 @@ bool App::create() {
     labels();
     theme();
     position();
-    show(GeneralPage);
+    show(TypingPage);
     if (!testing) {
         WTSRegisterSessionNotification(win,NOTIFY_FOR_THIS_SESSION);
         syncBackend();
@@ -1155,7 +1122,7 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
                     GetTickCount()-a->trayToggleTime<=GetDoubleClickTime())
                     a->click(ToggleHere);
                 a->trayClick=TrayClick::Double;
-                a->openPanel(GeneralPage);
+                a->openPanel(TypingPage);
             }
             if (l==WM_LBUTTONDOWN && a->trayClick==TrayClick::Double)
                 a->trayClick=TrayClick::Idle;
@@ -1207,7 +1174,7 @@ LRESULT CALLBACK App::proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
         if (a->tray.installed && !a->testing) {
             ShowWindow(wnd,SW_HIDE);
             // Drop the macro table, unless a message is open on top of its page.
-            if (IsWindowEnabled(wnd)) a->show(GeneralPage);
+            if (IsWindowEnabled(wnd)) a->show(TypingPage);
             if (!IsWindowVisible(a->fly.wnd)) trimMemory();
             return 0;
         }
@@ -1457,7 +1424,7 @@ bool App::checkPanels() {
             const auto after=Preferences::read();
             if (d.macroPage()?after.macros==before.macros:after.remember==before.remember) ok=false;
         }
-        show(GeneralPage);
+        show(TypingPage);
         if (IsWindow(w) || panel || !ok) return false;
     }
     tray.exe.clear();
@@ -1468,28 +1435,19 @@ bool App::checkPanels() {
 // The themed menu keeps the keyboard contract of the native one.
 bool App::checkMenu() {
     const RECT place{100,100,300,140};
-    const auto before=prefs.method;
-    prefs.method=SK_VNI;
-    HMENU popup=methodMenu();
+    HMENU popup=CreatePopupMenu();
     bool ok=popup!=nullptr;
-    if (ok) {
-        Menu menu(win,dark,dpi,false);
-        ok=menu.open(popup,place,true) && menu.key(VK_DOWN) && !menu.key(VK_RETURN) && menu.result()==SimpleOne;
-    }
-    if (ok) {
-        Menu menu(win,dark,dpi,false);
-        ok=menu.open(popup,place,true) && !menu.key(VK_ESCAPE) && !menu.result();
-    }
-    DestroyMenu(popup);
-    prefs.method=before;
-    popup=CreatePopupMenu();
     if (popup) {
         AppendMenuW(popup,MF_STRING,Light,L"Sáng");
         AppendMenuW(popup,MF_SEPARATOR,0,nullptr);
         AppendMenuW(popup,MF_STRING,Dark,L"Tối");
         AppendMenuW(popup,MF_STRING|MF_GRAYED,System,L"Hệ thống");
     }
-    if (ok && popup) {
+    if (ok) {
+        Menu menu(win,dark,dpi,false);
+        ok=menu.open(popup,place) && menu.key(VK_DOWN) && !menu.key(VK_ESCAPE) && !menu.result();
+    }
+    if (ok) {
         Menu menu(win,dark,dpi,false);
         // Down steps over the line, up wraps past the disabled last row.
         ok=menu.open(popup,place) && menu.key(VK_HOME);
@@ -1499,7 +1457,7 @@ bool App::checkMenu() {
         ok=ok && !std::equal(rest.bits,rest.bits+rest.w*rest.h,moved.bits) &&
            menu.key(VK_DOWN) && menu.key(VK_UP) && !menu.key(VK_RETURN) && menu.result()==Dark;
     }
-    if (ok && popup) {
+    if (ok) {
         // Closing from outside must not swallow what was already queued: the
         // hook types nothing until its refresh message has arrived.
         auto pump=[] {
@@ -1508,15 +1466,15 @@ bool App::checkMenu() {
         show(PreviewPage);
         pump();
         std::thread([this] {
-            PostMessageW(win,WM_COMMAND,MAKEWPARAM(base+GeneralPage,BN_CLICKED),0);
+            PostMessageW(win,WM_COMMAND,MAKEWPARAM(base+TypingPage,BN_CLICKED),0);
             SendNotifyMessageW(win,WM_CANCELMODE,0,0);
         }).join();
         ok=!Menu(win,dark,dpi,false).track(popup,place);
         pump();
-        ok=ok && page==GeneralPage;
+        ok=ok && page==TypingPage;
     }
     if (popup) DestroyMenu(popup);
-    return ok && popup;
+    return ok;
 }
 
 bool checkTraySettings() {
@@ -1579,7 +1537,7 @@ bool App::checkFlyout() {
             click(mode);
             auto pixel=[&](const Shot &shot,int x,int y) { return shot.at(fly.px(x),fly.px(y)); };
             const Shot shot(fly.wnd);
-            // Enabled language, selected and idle input mode, lit option, list.
+            // Active language, selected and idle input mode, lit option, list.
             if (shot.w!=w || shot.h!=h || pixel(shot,28,72)!=p.solid ||
                 pixel(shot,171,72)==pixel(shot,240,72) || shot.at(2,2)==pixel(shot,28,302) ||
                 shot.at(w-1,h-1)!=shot.at(0,0)) return false;
@@ -1630,7 +1588,7 @@ bool App::checkWindow() {
     auto press=[&](int id) {
         SendMessageW(win,WM_COMMAND,MAKEWPARAM(base+id,BN_CLICKED),reinterpret_cast<LPARAM>(child[id]));
     };
-    if (!testing || page!=GeneralPage || !value(child[Sample]).empty()) return false;
+    if (!testing || page!=TypingPage || !value(child[Sample]).empty()) return false;
     RECT client{};
     GetClientRect(win,&client);
     if (client.right!=px(width) || client.bottom!=px(height)) return false;
@@ -1645,19 +1603,17 @@ bool App::checkWindow() {
         if (hit(layout[id].x+20,30)!=HTCLIENT) return false;
     if (Preferences::decode(0x56530104ul).modern ||
         Preferences::decode(0x56530104ul).method!=SK_VNI) return false;
-    // Whatever the tray panel sets, the window sets too: with a control, in
-    // the method list, or on the pages checked above.
-    HMENU list=methodMenu();
+    // Whatever the tray panel sets, the window sets too: with a control or on
+    // the pages checked above.
     for (const auto &item:Flyout::items) {
         const int command=item.command==ToggleTheme?Dark:item.command;
         const bool paged=command==AppRule || command==ToggleMacros || command==ToggleRemember ||
                         (command>=OpenPage && command<OpenPage+AnyPage);
         const bool spoken=command==Vietnamese || command==English || command==Quit;
-        if (!paged && !spoken && GetMenuState(list,static_cast<UINT>(command),MF_BYCOMMAND)==static_cast<UINT>(-1) &&
+        if (!paged && !spoken &&
             std::none_of(std::begin(layout),std::end(layout),
                          [&](const Placement &r) { return r.command==command; })) return false;
     }
-    DestroyMenu(list);
     if (!prefs.autoUpdate) return false;
     click(AutoUpdate);
     if (prefs.autoUpdate) return false;
@@ -1674,7 +1630,7 @@ bool App::checkWindow() {
     sendKeys(Sample,L"Hoaf ");
     if (value(child[Sample])!=L"Hòa ") return false;
     press(Clear);
-    press(GeneralPage);
+    press(TypingPage);
     press(Modern);
     if (!Preferences::decode(prefs.encode()).modern) return false;
     press(PreviewPage);
@@ -1694,19 +1650,20 @@ bool App::checkWindow() {
     sendKeys(Sample,L",");
     if (value(child[Sample])!=L",bàc") return false;
     press(Clear);
-    press(GeneralPage);
-    click(SetVni);
+    press(TypingPage);
+    press(VniMethod);
+    if (!selected(VniMethod) || selected(TelexMethod)) return false;
     press(PreviewPage);
     sendKeys(Sample,L"tie61ng\b");
     if (value(child[Sample])!=L"tiến") return false;
     press(Clear);
-    press(GeneralPage);
-    press(Enabled);
+    press(TypingPage);
+    press(TypeEnglish);
     press(PreviewPage);
     sendKeys(Sample,L"a1");
     if (value(child[Sample])!=L"a1") return false;
-    press(GeneralPage);
-    press(Enabled);
+    press(TypingPage);
+    press(TypeVietnamese);
     click(ToggleRemember);
     if (!prefs.remember || !Preferences::decode(prefs.encode()).remember) return false;
     click(SimpleOne);
@@ -1734,11 +1691,11 @@ bool App::checkWindow() {
     if (value(child[Sample])!=L"Đà Nẵng ") return false;
     prefs.macrosOff=true;
     press(Clear);
-    press(Enabled);
+    press(TypeEnglish);
     sendKeys(Sample,L"DN ");
     if (value(child[Sample])!=L"Đà Nẵng ") return false;
-    press(Enabled);
-    press(GeneralPage);
+    press(TypeVietnamese);
+    press(TypingPage);
     Preferences sample;
     sample.remember=true;
     sample.apply(RememberE,false);
@@ -1773,7 +1730,7 @@ bool App::checkWindow() {
     if (prefs.backend!=InputBackend::TSF || !selected(TsfMode)) return false;
     // Windows shows focus cues after keyboard use only. Always draw them here.
     SendMessageW(win,WM_CHANGEUISTATE,MAKEWPARAM(UIS_CLEAR,UISF_HIDEFOCUS),0);
-    SetFocus(child[Enabled]);
+    SetFocus(child[TypeVietnamese]);
     const UINT original=dpi;
     for (UINT scale:{96u,120u,144u,192u}) {
         dpi=scale;
@@ -1799,8 +1756,8 @@ bool App::checkWindow() {
     position();
     click(Light);
     if (dark) return false;
-    press(GeneralPage);
-    return page==GeneralPage && !panel;
+    press(TypingPage);
+    return page==TypingPage && !panel;
 }
 
 int run(HINSTANCE instance,int display,const std::wstring &command) {
@@ -1882,7 +1839,7 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
         if (msg.message==WM_KEYUP || msg.message==WM_SYSKEYUP) {
             if ((modifier(msg.wParam)&HIBYTE(modifierChord)) &&
                 !(pressedModifiers()&HIBYTE(modifierChord))) {
-                if (modifierChord==app.prefs.toggleKey) app.click(Enabled);
+                if (modifierChord==app.prefs.toggleKey) app.click(app.prefs.enabled?TypeEnglish:TypeVietnamese);
                 else if (app.page==PreviewPage && app.state.length && app.prefs.escape &&
                          modifierChord==app.prefs.restoreKey)
                     app.type(app.child[Sample],SK_ESCAPE);
@@ -1899,7 +1856,7 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
                 }
             }
             if (shortcut(app.prefs.toggleKey,msg.wParam)) {
-                if (!(msg.lParam&(1L<<30))) app.click(Enabled);
+                if (!(msg.lParam&(1L<<30))) app.click(app.prefs.enabled?TypeEnglish:TypeVietnamese);
                 continue;
             }
             if (app.page==PreviewPage && app.prefs.escape && app.state.length &&
@@ -1910,9 +1867,9 @@ int run(HINSTANCE instance,int display,const std::wstring &command) {
             if (!modifier(msg.wParam) && (pressed(VK_CONTROL)||pressed(VK_MENU))) app.reset();
         }
         if (msg.message==WM_KEYDOWN) {
-            if (msg.wParam==VK_ESCAPE && app.page!=GeneralPage &&
+            if (msg.wParam==VK_ESCAPE && app.page!=TypingPage &&
                 (!app.prefs.escape || app.prefs.restoreKey!=VK_ESCAPE || !app.state.length || app.state.literal==SK_EXPLICIT)) {
-                app.show(GeneralPage);
+                app.show(TypingPage);
                 continue;
             }
             if (msg.wParam==VK_TAB) {

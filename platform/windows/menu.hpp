@@ -11,7 +11,7 @@ class Menu {
     struct Row {
         UINT id=0;
         std::wstring text,hint;
-        bool line=false,off=false,checked=false;
+        bool line=false,off=false;
         int y=0;
         int height() const { return line?9:34; }
         bool open() const { return !line && !off; }
@@ -23,7 +23,7 @@ class Menu {
     UINT dpi;
     Palette p{};
     std::vector<Row> rows;
-    int w=0,h=0,hot=-1,tail=12; // room right of the hints
+    int w=0,h=0,hot=-1;
     UINT chosen=0;
     bool done=false,visible=true;
 
@@ -52,16 +52,13 @@ class Menu {
             }
             row.line=(info.fType&MFT_SEPARATOR)!=0;
             row.off=(info.fState&MFS_DISABLED)!=0;
-            row.checked=(info.fState&MFS_CHECKED)!=0;
             row.y=y;
             y+=row.height();
-            if (row.checked) tail=34;
             int wide=c.measure(row.text.c_str(),14).cx+68;
             if (!row.hint.empty()) wide+=c.measure(row.hint.c_str(),13).cx;
             w=std::max(w,wide);
             rows.push_back(std::move(row));
         }
-        w+=tail-12;
         h=y+inset;
     }
     void light(int row) {
@@ -70,8 +67,7 @@ class Menu {
         InvalidateRect(wnd,nullptr,FALSE);
         if (row<0) return;
         // Assistive technology reads the focused row from the window name.
-        const auto &item=rows[static_cast<size_t>(row)];
-        SetWindowTextW(wnd,(item.text+(item.checked?L", đã chọn":L"")).c_str());
+        SetWindowTextW(wnd,rows[static_cast<size_t>(row)].text.c_str());
         NotifyWinEvent(EVENT_OBJECT_FOCUS,wnd,OBJID_CLIENT,CHILDID_SELF);
     }
     void step(int way) {
@@ -125,15 +121,14 @@ class Menu {
         PostThreadMessageW(GetCurrentThreadId(),WM_NULL,0,0);
     }
     void paint(Paint &c) const {
-        c.canvas(w,h,p,0);
+        c.canvas(w,h,p);
         for (size_t i=0;i<rows.size();++i) {
             const auto &row=rows[i];
             if (row.line) { c.divider(inset+8,row.y+4,w-2*inset-16,p.line); continue; }
             if (static_cast<int>(i)==hot) c.box(inset,row.y,w-2*inset,34,8,p.hover);
             const Ink ink=row.off?p.muted:p.ink;
             c.text(row.text.c_str(),inset+12,row.y,w-inset-44,34,14,ink);
-            c.text(row.hint.c_str(),inset+12,row.y,w-2*inset-12-tail,34,13,p.muted,false,StringAlignmentFar);
-            if (row.checked) c.symbol(Glyph::Check,w-inset-18,row.y+17,13,ink);
+            c.text(row.hint.c_str(),inset+12,row.y,w-2*inset-24,34,13,p.muted,false,StringAlignmentFar);
         }
     }
     static LRESULT CALLBACK proc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
@@ -190,7 +185,7 @@ public:
 
     // Below the anchor and aligned to its right edge, or above it when the
     // monitor runs out of room. An empty anchor is a click point.
-    bool open(HMENU menu,const RECT &anchor,bool pick=false) {
+    bool open(HMENU menu,const RECT &anchor) {
         if (!ensureGdiPlus()) return false;
         read(menu);
         if (rows.empty()) return false;
@@ -211,7 +206,6 @@ public:
         DwmSetWindowAttribute(wnd,3,&still,sizeof(still)); // no window transition
         p=dress(wnd,dark);
         if (visible) ShowWindow(wnd,SW_SHOWNOACTIVATE);
-        if (pick) for (size_t i=0;i<rows.size();++i) if (rows[i].checked) light(static_cast<int>(i));
         return true;
     }
     // Returns false once the menu has closed.
@@ -229,9 +223,9 @@ public:
     }
     UINT result() const { return chosen; }
     HWND window() const { return wnd; }
-    // Run until a command is chosen. pick starts from the checked row.
-    UINT track(HMENU menu,const RECT &anchor,bool pick=false) {
-        if (!open(menu,anchor,pick)) return 0;
+    // Run until a command is chosen.
+    UINT track(HMENU menu,const RECT &anchor) {
+        if (!open(menu,anchor)) return 0;
         SetWindowSubclass(owner,watch,1,reinterpret_cast<DWORD_PTR>(this));
         SetCapture(wnd);
         MSG msg{};

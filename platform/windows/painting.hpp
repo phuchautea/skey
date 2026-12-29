@@ -27,7 +27,7 @@ inline bool ensureGdiPlus() {
 using Ink = ARGB;
 
 struct Palette {
-    Ink panel,frame;           // canvas and the clearer glass around it
+    Ink panel,frame;           // canvas and sidebar: the desktop only tints them
     Ink solidPanel,solidFrame; // the same two without a system material
     Ink rim;                   // light running along the window's edge
     Ink ink,muted,line;
@@ -39,12 +39,12 @@ struct Palette {
     Ink field;                 // opaque, because native edits cannot blend
     REAL corner=0;             // radius DWM cuts from the window
 };
-constexpr Palette night{0x700b0d11,0x4a0b0d11,0xff1b1c1f,0xff2a2c30,0x99ffffff,0xf5ffffff,0x9effffff,0x17ffffff,
+constexpr Palette night{0xee202124,0xe42d2f33,0xff202124,0xff2d2f33,0x99ffffff,0xf5ffffff,0x9effffff,0x17ffffff,
                         0x12ffffff,0x1affffff,0x4d000000,
                         0x2effffff,0x4dffffff,0x40000000,
                         0xfff4f4f5,0xff17181b,0x33ffffff,0xe0ffffff,
                         0xffffb545,0xffff8a7d,0xff141518};
-constexpr Palette day{0x78f6f7f9,0x42f6f7f9,0xfff0f1f4,0xffe3e5ea,0xf2ffffff,0xf0141518,0xa8141518,0x16000000,
+constexpr Palette day{0xeef0f1f4,0xe4e3e5ea,0xfff0f1f4,0xffe3e5ea,0xf2ffffff,0xf0141518,0xa8141518,0x16000000,
                       0x8cffffff,0x0f000000,0x14000000,
                       0xf5ffffff,0xffffffff,0x26000000,
                       0xff1d1e22,0xffffffff,0x2b000000,0xffffffff,
@@ -146,7 +146,7 @@ inline void rounded(GraphicsPath &path,REAL x,REAL y,REAL w,REAL h,REAL r) {
 // Code points shared by Segoe Fluent Icons and Segoe MDL2 Assets.
 enum Glyph : wchar_t {
     Keys=0xe765, Flash=0xe945, Apps=0xe8a9, Write=0xe70f, Chord=0xeda7, Info=0xe946, Close=0xe8bb,
-    Minus=0xe921, Up=0xe70e, Down=0xe70d, Next=0xe76c, Check=0xe73e,
+    Minus=0xe921, Next=0xe76c,
     Sun=0xe706, Moon=0xe708, Gear=0xe713, Shield=0xea18, Power=0xe7e8, Play=0xe768, Sync=0xe72c, Alert=0xe7ba
 };
 constexpr DWORD slideDuration=140;
@@ -299,36 +299,22 @@ struct Paint {
         g.TranslateTransform(REAL(x),REAL(y));
         g.ScaleTransform(zoom,zoom);
     }
-    // A darker panel set into clearer glass, with light along the outer edge.
-    // Small popups have no room for the band and stay one piece. A sidebar
-    // sits on the clearer glass to the left of the panel.
-    void canvas(int w,int h,const Palette &p,int band=6,int side=6) {
-        SolidBrush glass{Color(p.frame)};
-        g.FillRectangle(&glass,-1,-1,w+2,h+2);
-        if (band) {
-            box(side,band,w-side-band,h-2*band,10,p.panel);
-            edge(side,band,w-side-band,h-2*band,10,0x2effffff);
-        } else {
-            SolidBrush panel{Color(p.panel)};
-            g.FillRectangle(&panel,-1,-1,w+2,h+2);
-        }
-        // Brightest where light enters, faint along the sides, back at the far
-        // corner: a crisp line, then a wider glow for the thickness of the glass.
-        auto run=[&](REAL width,unsigned strength) {
-            auto fade=[&](unsigned percent) {
-                return Color((p.rim>>24)*percent*strength/10000<<24|(p.rim&0xffffff));
-            };
-            const Color colors[]={fade(100),fade(34),fade(16),fade(22),fade(62)};
-            const REAL stops[]={0,.28f,.55f,.8f,1};
-            LinearGradientBrush light(PointF(-1,-1),PointF(REAL(w+1),REAL(h+1)),colors[0],colors[4]);
-            light.SetInterpolationColors(colors,stops,5);
-            GraphicsPath path;
-            rounded(path,width/2,width/2,w-width,h-width,std::max(0.f,p.corner-width/2));
-            Pen pen(&light,width);
-            g.DrawPath(&pen,&path);
-        };
-        run(3,22);
-        run(pixel,100);
+    // One flat pane whose only light is a hairline along the window's edge. A
+    // sidebar stands apart by brightness alone.
+    void canvas(int w,int h,const Palette &p,int side=0) {
+        SolidBrush panel{Color(p.panel)},glass{Color(p.frame)};
+        g.FillRectangle(&panel,side-!side,-1,w+2-side,h+2);
+        if (side) g.FillRectangle(&glass,-1,-1,side+1,h+2);
+        // Brightest where light enters, faint along the sides, back at the far corner.
+        auto fade=[&](unsigned percent) { return Color((p.rim>>24)*percent/100<<24|(p.rim&0xffffff)); };
+        const Color colors[]={fade(100),fade(34),fade(16),fade(22),fade(62)};
+        const REAL stops[]={0,.28f,.55f,.8f,1};
+        LinearGradientBrush light(PointF(-1,-1),PointF(REAL(w+1),REAL(h+1)),colors[0],colors[4]);
+        light.SetInterpolationColors(colors,stops,5);
+        GraphicsPath path;
+        rounded(path,pixel/2,pixel/2,w-pixel,h-pixel,std::max(0.f,p.corner-pixel/2));
+        Pen pen(&light,pixel);
+        g.DrawPath(&pen,&path);
     }
     void divider(int x,int y,int w,Ink ink) {
         SolidBrush b{Color(ink)};
@@ -340,23 +326,17 @@ struct Paint {
         SolidBrush b{Color(ink)};
         g.FillPath(&b,&path);
     }
-    // A control that catches light on its top edge and casts a short shadow.
+    // A flat control with a lit edge and a hard, short shadow.
     void raised(int x,int y,int w,int h,int r,const Palette &p,Ink fill) {
-        GraphicsPath path;
+        GraphicsPath path,cast;
         rounded(path,REAL(x),REAL(y),REAL(w),REAL(h),REAL(r));
+        rounded(cast,REAL(x),REAL(y+1),REAL(w),REAL(h),REAL(r));
         // Keep the shadow outside: a translucent face would show it through.
         const auto saved=g.Save();
         g.SetClip(&path,CombineModeExclude);
-        for (REAL spread:{0.f,.8f,1.6f}) {
-            GraphicsPath cast;
-            rounded(cast,x-spread,y+1-spread/2,w+2*spread,h+1.5f*spread,r+spread);
-            SolidBrush b{Color((p.shade>>24)*2/5<<24|(p.shade&0xffffff))};
-            g.FillPath(&b,&cast);
-        }
+        SolidBrush shade{Color(p.shade)},face{Color(fill)};
+        g.FillPath(&shade,&cast);
         g.Restore(saved);
-        const Ink low=((fill>>24)*3/4<<24)|(fill&0xffffff);
-        const PointF top(0,REAL(y)-1),bottom(0,REAL(y+h)+1);
-        LinearGradientBrush face(top,bottom,Color(fill),Color((fill>>24)==255?fill:low));
         g.FillPath(&face,&path);
         edge(x,y,w,h,REAL(r),fill==p.solid?0x40ffffff:p.lit);
     }
@@ -368,11 +348,14 @@ struct Paint {
         text(label,0,0,w,h-2,14,!enabled?p.muted:primary?p.onSolid:danger && hot?p.danger:p.ink,
              primary && enabled,StringAlignmentCenter);
     }
-    // One choice of a shared track. Each draws the whole track around itself.
-    void segment(int index,int count,int w,int h,const wchar_t *label,const Palette &p,bool on,bool hot) {
-        box(-index*w,0,count*w,h,11,p.well);
-        if (on) raised(3,3,w-6,h-6,8,p,p.raised);
-        text(label,0,0,w,h-1,14,on || hot?p.ink:p.muted,on,StringAlignmentCenter);
+    // One choice of a shared track. Each draws the whole track around itself:
+    // it starts left of the choice and is as wide as all of them.
+    void segment(int left,int track,int w,int h,const wchar_t *label,const wchar_t *hint,const Palette &p,
+                 bool on,bool hot,bool strong=false) {
+        box(-left,0,track,h,11,p.well);
+        if (on) raised(3,3,w-6,h-6,8,p,strong?p.solid:p.raised);
+        text(label,0,hint?8:0,w,hint?24:h-1,14,on && strong?p.onSolid:on || hot?p.ink:p.muted,on,StringAlignmentCenter);
+        if (hint) text(hint,0,31,w,20,12,p.muted,false,StringAlignmentCenter);
     }
     void focus(int x,int y,int w,int h,int r,Ink ink) {
         GraphicsPath path;

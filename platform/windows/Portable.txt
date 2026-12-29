@@ -3,7 +3,7 @@ Bản thử nghiệm chưa ký số
 
 Mở SKey.exe. Mở trang Gõ thử, chọn bàn phím tiếng Anh của Windows
 để thử gõ. Mở bảng điều khiển không tự cài bộ gõ cho ứng dụng khác.
-Kiểu gõ & Quy tắc → Chế độ nhập có hai cách gõ cho ứng dụng khác:
+Trang Kiểu gõ có hai cách gõ cho ứng dụng khác:
 • IME: cài mô-đun TSF rồi chọn SKey bằng Win + Space.
 • Hook (mặc định): giữ SKey.exe chạy và chọn bàn phím tiếng Anh
   của Windows. Không cần cài TSF. Hook nhận cả phím gõ trong ô mật khẩu nhưng không
@@ -29,8 +29,8 @@ Tệp văn bản dùng UTF-8 hoặc UTF-16 có BOM. Ví dụ một dòng trong t
     vn:Việt Nam
 Tùy chọn Cả khi tắt tiếng Việt hoạt động nếu SKey vẫn được chọn.
 
-Trang Kiểu gõ & Quy tắc chỉnh chính tả, dấu, hỗ trợ ô gợi ý và sửa lại
-từ vừa chốt. Ctrl+1 đến Ctrl+7 mở từng trang, Esc về trang Chung.
+Trang Kiểu gõ cũng chỉnh chính tả, dấu, hỗ trợ ô gợi ý và sửa lại từ
+vừa chốt. Ctrl+1 đến Ctrl+7 mở từng trang, Esc về trang Kiểu gõ.
 Đóng cửa sổ để thu xuống khay. Nhấn biểu tượng V/E để chuyển chế độ,
 nhấn phải để mở cài đặt, chỉnh ứng dụng vừa dùng hoặc thoát bảng điều khiển.
 
