@@ -290,19 +290,36 @@ struct Paint {
         const PointF mark[]={{10.85f,4.96f},{10.27f,4.12f},{9.22f,3.72f},{8,3.72f},
             {6.18f,3.72f},{5.02f,4.58f},{5.02f,5.82f},{5.02f,8.82f},{11.18f,7.03f},{11.18f,10.14f},
             {11.18f,11.44f},{9.87f,12.28f},{8,12.28f},{6.55f,12.28f},{5.35f,11.74f},{4.8f,10.74f}};
-        GraphicsPath tile;
-        rounded(tile,REAL(x),REAL(y),REAL(size),REAL(size),size*.29f);
-        LinearGradientBrush face(PointF(0,REAL(y)-1),PointF(0,REAL(y+size)+1),
-                                 Color(0xff30343e),Color(0xff0c0e12));
-        g.FillPath(&face,&tile);
-        edge(x,y,size,size,size*.29f,0x80ffffff);
+        // Base stops and lights as in tools/render_icons.py.
+        constexpr struct { REAL x,y,r; Ink ink; } lights[]={{1.5f,0,10,0xff27c8ff},{15,1,8,0xd97c5cff},
+            {1,15.5f,8.5f,0xd95236ee},{15.2f,15.6f,10.5f,0xffff5a46},{9.5f,9,5,0x66d94dff}};
+        const Color base[]={Color(0xff1f7bff),Color(0xff6a4df5),Color(0xfff0407a)};
+        REAL stops[]={0,.5f,1};
         const auto saved=g.Save();
         g.TranslateTransform(REAL(x),REAL(y));
         g.ScaleTransform(size/grid,size/grid);
-        Pen pen(Color(0xffffffff),2.42f);
+        GraphicsPath tile;
+        rounded(tile,0,0,grid,grid,3.62f);
+        LinearGradientBrush face(PointF(-.1f,-.1f),PointF(grid+.1f,grid+.1f),base[0],base[2]);
+        face.SetInterpolationColors(base,stops,3);
+        g.FillPath(&face,&tile);
+        for (const auto &light:lights) {
+            GraphicsPath reach;
+            reach.AddEllipse(light.x-light.r,light.y-light.r,2*light.r,2*light.r);
+            PathGradientBrush glow(&reach);
+            const Color fade[]={Color(faint(light.ink,0)),Color(faint(light.ink,(light.ink>>24)*42/100)),Color(light.ink)};
+            glow.SetInterpolationColors(fade,stops,3);
+            g.FillPath(&glow,&tile);
+        }
+        Pen pen(Color(0x422b0f86),2.42f);
         pen.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
+        g.TranslateTransform(0,.5f);
+        g.DrawBeziers(&pen,mark,static_cast<INT>(std::size(mark)));
+        g.TranslateTransform(0,-.5f);
+        pen.SetColor(Color(0xffffffff));
         g.DrawBeziers(&pen,mark,static_cast<INT>(std::size(mark)));
         g.Restore(saved);
+        edge(x,y,size,size,size*3.62f/grid,0x80ffffff);
     }
 private:
     // One device pixel of light that fades towards the bottom.
