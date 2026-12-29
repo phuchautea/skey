@@ -22,6 +22,7 @@ static int WINAPI layout(UINT vk,UINT,const BYTE *keys,LPWSTR text,int n,UINT fl
 
 struct Keyboard {
     HookEngine engine;
+    HWND ime=nullptr;
     BYTE keys[256]{};
     std::wstring text;
     std::wstring selection; // Simulates an active inline suggestion selected after `text`.
@@ -31,11 +32,11 @@ struct Keyboard {
         p.autocomplete=false;
         p.macros=true;
         p.entries=std::make_shared<Macros>(Macros{{L"xy",L"đ\U0001f600"},{L"tieengs1ba",L"ok"}});
-        engine.focus(p);
+        engine.focus(p,L"editor.exe");
     }
     bool send(UINT vk,DWORD flags=0,ULONG_PTR extra=0) {
         KBDLLHOOKSTRUCT event{vk,0,flags,0,extra};
-        return engine.dispatch(event,keys,nullptr,layout);
+        return engine.dispatch(event,keys,nullptr,ime,layout);
     }
     void applyBatch(UINT vk=0, wchar_t fallback=0, bool releasing=false) {
         const auto &batch=engine.batch;
@@ -113,6 +114,14 @@ struct Keyboard {
     }
 };
 
+static LRESULT CALLBACK imeProc(HWND wnd,UINT msg,WPARAM w,LPARAM l) {
+    if (msg==WM_IME_CONTROL) {
+        CHECK(w==0x0005 && l==0);
+        return GetWindowLongPtrW(wnd,GWLP_USERDATA);
+    }
+    return DefWindowProcW(wnd,msg,w,l);
+}
+
 int main(int argc,char **argv) {
     CHECK(argc==2);
     std::string test=argv[1];
@@ -156,7 +165,7 @@ int main(int argc,char **argv) {
         CHECK(k.text==L"tiếng1ba ok ");
     } else if (test=="focus") {
         k.type("a");
-        e.focus(e.prefs);
+        e.focus(e.prefs,L"editor.exe");
         k.type("s");
         CHECK(k.text==L"as");
     } else if (test=="click") {
@@ -192,7 +201,7 @@ int main(int argc,char **argv) {
         k.send('A',LLKHF_INJECTED);
         CHECK(!e.hasPending());
         k.type("a");
-        e.focus(e.prefs);
+        e.focus(e.prefs,L"editor.exe");
         CHECK(!e.hasPending());
         k.type("a");
         k.keys[VK_CONTROL]=k.keys[VK_SHIFT]=0x80;
@@ -211,7 +220,7 @@ int main(int argc,char **argv) {
         k.type("x");
         auto game=e.prefs;
         game.apply(Automatic,true);
-        e.focus(game);
+        e.focus(game,L"game.exe");
         k.type("x");
         CHECK(e.prefs.excluded && !e.hasPending());
     } else if (test=="navigation") {
@@ -229,7 +238,7 @@ int main(int argc,char **argv) {
     } else if (test=="toggle") {
         k.keys[VK_CONTROL]=k.keys[VK_SHIFT]=0x80;
         CHECK(k.send(VK_SPACE) && e.toggled && !e.prefs.enabled);
-        e.focus(e.prefs,false); // persistence notification while the chord is held
+        e.focus(e.prefs,L"editor.exe",false); // persistence notification while the chord is held
         CHECK(k.send(VK_SPACE) && !e.toggled && !e.prefs.enabled);
         CHECK(k.send(VK_SPACE,LLKHF_UP));
         e.prefs.toggleKey=MAKEWORD(0,HOTKEYF_CONTROL|HOTKEYF_SHIFT);
@@ -323,15 +332,48 @@ int main(int argc,char **argv) {
         k.applyBatch('E',0,/*releasing=*/false);
         k.keys[VK_CONTROL]=k.keys[VK_LCONTROL]=k.keys[VK_MENU]=k.keys[VK_RMENU]=0;
         CHECK(k.text==L"bafc@");
-    } else if (test=="autocomplete") {
-        // Inline suggestion selection (e.g. browser address bar `a[mazon.com]`):
-        // With autocomplete=true, a throwaway char clears the selection before erases.
-        e.prefs.autocomplete=true;
-        e.reset();
+    } else if (test=="ime") {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc=imeProc;
+        wc.hInstance=GetModuleHandleW(nullptr);
+        wc.lpszClassName=L"SKey.TestIME";
+        CHECK(RegisterClassW(&wc));
+        k.ime=CreateWindowW(wc.lpszClassName,L"",0,0,0,0,0,HWND_MESSAGE,nullptr,wc.hInstance,nullptr);
+        CHECK(k.ime);
         k.type("a");
-        k.selection=L"mazon.com";
-        k.type("s");
-        CHECK(k.text==L"á" && k.selection.empty());
+        CHECK(e.hasPending());
+        SetWindowLongPtrW(k.ime,GWLP_USERDATA,1);
+        CHECK(!k.send('S') && !e.batch.count && !e.hasPending());
+        k.keys[VK_CONTROL]=k.keys[VK_SHIFT]=0x80;
+        CHECK(!k.send(VK_SPACE) && !e.toggled && e.prefs.enabled);
+        k.keys[VK_CONTROL]=k.keys[VK_SHIFT]=0;
+        SetWindowLongPtrW(k.ime,GWLP_USERDATA,0);
+        k.type("sas");
+        CHECK(k.text==L"asá");
+        CHECK(DestroyWindow(k.ime));
+    } else if (test=="autocomplete") {
+        auto edit=[&](const wchar_t *exe,bool enabled,bool suggestion) {
+            e.prefs.autocomplete=enabled;
+            e.focus(e.prefs,exe);
+            k.text.clear();
+            k.type("a");
+            if (suggestion) k.selection=L"mazon.com";
+            CHECK(k.send('S'));
+            const auto &batch=e.batch;
+            CHECK(batch.count==(suggestion?8u:4u));
+            for (UINT i=0;i<batch.count;++i) {
+                const auto &key=batch.events[i].ki;
+                CHECK((key.wScan==0x202F)==(suggestion && i<2));
+                CHECK((key.wVk==VK_BACK)==(i>=(suggestion?2u:0u) && i<batch.count-2));
+            }
+            k.applyBatch();
+            CHECK(k.text==L"á" && k.selection.empty());
+        };
+        for (auto exe:{L"discord.exe",L"code.exe",L"windowsterminal.exe",L"notepad.exe"})
+            edit(exe,true,false);
+        edit(L"chrome.exe",false,false);
+        edit(L"chrome.exe",true,true);
+        edit(L"excel.exe",true,true);
         // Also works identically when no suggestion is selected.
         k.text.clear();
         e.reset();

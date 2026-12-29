@@ -49,6 +49,8 @@ constexpr Palette day{0x78f6f7f9,0x42f6f7f9,0xfff0f1f4,0xffe3e5ea,0xf2ffffff,0xf
                       0xff1d1e22,0xffffffff,0x2b000000,0xffffffff,
                       0xffa85400,0xffb42318,0xffe7e9ee};
 
+constexpr Ink faint(Ink ink,unsigned alpha) { return (ink&0xffffff)|alpha<<24; }
+
 // GDI has no alpha: resolve an ink against the opaque colour below it.
 inline COLORREF flat(Ink ink,Ink below) {
     const unsigned a=ink>>24;

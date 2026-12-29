@@ -18,6 +18,10 @@ def cases(mode):
     common = [
         ('Tooi yeeu tieengs Vieetj!', 'To6i ye6u tie61ng Vie65t!', 'Tôi yêu tiếng Việt!'),
         ('dd', 'd9', 'đ'), ('DD', 'D9', 'Đ'), ('DDawngj', 'D9a85ng', 'Đặng'),
+        ('dodongf', 'do9ng62', 'đồng'), ('dudowjc', 'du9o75c', 'được'),
+        ('doongdf', 'do6ng92', 'đồng'), ('dongdf', 'dong92', 'đòng'),
+        ('DUDOWJC', 'DU9O75C', 'ĐƯỢC'), ('duocwjd', 'duoc759', 'được'),
+        ('dadng', 'da9ng', 'đang'), ('ddang', 'd9ang', 'đang'),
         ('dduowngf', 'd9uo7ng2', 'đường'), ('nguowif', 'nguo7i2', 'người'),
         ('nghieeng', 'nghie6ng', 'nghiêng'), ('truowngf', 'truo7ng2', 'trường'),
         ('DDieejn Bieen Phur', 'D9ie65n Bie6n Phu3', 'Điện Biên Phủ'),
@@ -45,6 +49,13 @@ def cases(mode):
     for triple in common:
         yield triple[mode], triple[-1]
     if mode == 0:
+        for word in ('add odd good red dead daddy decide divide default discord download '
+                     'banana canada delete mono none done some code node home note make take '
+                     'name game time line file case base page date rate late gate safe save '
+                     'have give live love move come where').split():
+            yield word, word
+        yield from [('dduowjc','được'), ('ddoongf','đồng'), ('ddongof','ddongof'),
+                    ('dod','đo'), ('dad','đa'), ('dodd','dod'), ('dodongf\x1b','dodongf')]
         yield from [('w','ư'),('W','Ư'),('ww','w'),('WW','W'),('uww','uw'),
                     ('message','message'), ('search street whisker','search street whisker'),
                     ('swift software Telex','swift software Telex'),
