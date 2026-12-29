@@ -80,7 +80,12 @@ struct Smoke {
         let store = PreferenceStore(file: file)
         var loaded = try store.load()
         precondition(loaded == KeyboardPreferences())
+        precondition(!loaded.custom.spelling && loaded.rules == UInt8(SK_NO_SPELL | SK_NO_RESTORE))
+        let defaults = try JSONEncoder().encode(loaded)
+        let roundTrip = try JSONDecoder().decode(KeyboardPreferences.self, from: defaults)
+        precondition(roundTrip == loaded)
         var next = KeyboardPreferences(method: UInt8(SK_VNI), escapeRestores: false, appearance: 2)
+        next.custom.spelling = true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let old = #"{"method":1,"enabled":true,"escapeRestores":false,"appearance":2}"#
         try Data(old.utf8).write(to: file)
@@ -154,6 +159,7 @@ struct Smoke {
 
     private static func testModes() {
         var p = KeyboardPreferences(method: UInt8(SK_TELEX))
+        p.custom.spelling = true
         precondition(p.rules == 0)
         let editor = AppIdentity(id: "org.editor")
         let game = AppIdentity(id: "org.game", isGame: true)
@@ -209,6 +215,7 @@ struct Smoke {
         precondition(p.rules == UInt8(SK_SIMPLE2))
         precondition(result("w tw uw ") == "w tư ư ")
         p.methodIndex = 0
+        precondition(result("w tw uw ") == "ư tư ư ")
         precondition(result("bafc, text texxt wwe dddo ") == "bafc, text text we do ")
         p.custom.spelling = false
         precondition(p.rules == UInt8(SK_NO_SPELL | SK_NO_RESTORE))
@@ -273,6 +280,7 @@ struct Smoke {
         for (method, word, invalid, tone) in [(SK_TELEX, "tieengs", "bafc", "f"),
                                               (SK_VNI, "tie61ng", "ba2c", "2")] {
             var prefs = KeyboardPreferences(method: UInt8(method))
+            prefs.custom.spelling = true
             let target = Editor(prefs)
             target.type(word)
             precondition(target.document == "tiếng")

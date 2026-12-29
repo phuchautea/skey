@@ -1,6 +1,4 @@
 import AppKit
-// The SDK declares this read-only prompt key as a mutable C global.
-@preconcurrency import var ApplicationServices.kAXTrustedCheckOptionPrompt
 import ApplicationServices
 import CoreGraphics
 import CoreText
@@ -102,6 +100,7 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
     private let pending = OSAllocatedUnfairLock(initialState: OutputState())
     private var tap: CFMachPort?
     private var permissionTimer: Timer?
+    private var accessibilityGuide: AccessibilityGuide?
     private var savePending = false
     private lazy var item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
@@ -275,9 +274,11 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func requestTrust() {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+        popover.performClose(nil)
         checkTrust()
+        guard !trusted else { return }
+        if accessibilityGuide == nil { accessibilityGuide = AccessibilityGuide() }
+        accessibilityGuide?.openSettings()
     }
 
     private func interruptTap() {
@@ -300,11 +301,16 @@ final class Agent: NSObject, NSApplicationDelegate, ObservableObject {
         checkTrust()
     }
 
-    @objc private func pollTrust(_ timer: Timer) { checkTrust() }
+    @objc private func pollTrust(_ timer: Timer) {
+        // While waiting, don't republish unchanged state and redraw the UI every tick.
+        if AXIsProcessTrusted() { checkTrust() }
+    }
 
     func checkTrust() {
         trusted = AXIsProcessTrusted()
         if trusted {
+            accessibilityGuide?.close()
+            accessibilityGuide = nil
             permissionTimer?.invalidate()
             permissionTimer = nil
             if sessionActive {

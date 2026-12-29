@@ -11,21 +11,35 @@ out=build/macos
 app="$out/SKey.app"
 bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
-icons="$out/SKey.iconset"
+icons="$out/SKey.icon"
 case "$*" in
     ""|--universal) ;;
     *) echo "usage: bash platform/macos/build.sh [--universal]" >&2; exit 2 ;;
 esac
-rm -rf "$app" "$out/SKey Settings.app" "$out/objects" "$icons"
-mkdir -p "$bin" "$res" "$icons"
-cp "$src/Info.plist" "$app/Contents/Info.plist"
-plutil -lint "$app/Contents/Info.plist"
 
-for n in 16 32 128 256 512; do
-    sips -z "$n" "$n" platform/shared/logo.png --out "$icons/icon_${n}x${n}.png" >/dev/null
-    sips -z "$((n*2))" "$((n*2))" platform/shared/logo.png --out "$icons/icon_${n}x${n}@2x.png" >/dev/null
-done
-iconutil -c icns "$icons" -o "$res/SKey.icns"
+# Check the selected toolchain before removing the last successful build.
+if ! actool_version=$(xcrun actool --version --output-format human-readable-text 2>/dev/null |
+    awk '$1 == "short-bundle-version:" { print $2 }') ||
+    [[ ! "$actool_version" =~ ^[0-9]+(\.|$) ]] || (( ${actool_version%%.*} < 26 )); then
+    echo "SKey's .icon requires actool from full Xcode 26 or later (found: ${actool_version:-unavailable})." >&2
+    echo "Select Xcode with DEVELOPER_DIR or xcode-select; Command Line Tools alone are insufficient." >&2
+    exit 1
+fi
+
+rm -rf "$app" "$out/SKey Settings.app" "$out/objects" "$icons"
+mkdir -p "$bin" "$res" "$icons/Assets"
+cp "$src/Info.plist" "$app/Contents/Info.plist"
+
+# Let Apple apply the system mask and render the complete legacy ICNS as well.
+cp "$src/icon.json" "$icons/"
+cp platform/shared/logo.png "$icons/Assets/"
+# actool can reuse a different checkout's working directory across builds.
+xcrun actool "$PWD/$icons" --compile "$PWD/$res" --platform macosx --target-device mac \
+    --minimum-deployment-target "$MACOSX_DEPLOYMENT_TARGET" --app-icon SKey \
+    --standalone-icon-behavior all --output-format human-readable-text \
+    --output-partial-info-plist "$PWD/$out/icon.plist"
+/usr/libexec/PlistBuddy -c "Merge $out/icon.plist" "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist"
 
 for arch in arm64 x86_64; do
     dir="$out/objects/$arch"
@@ -41,7 +55,7 @@ for arch in arm64 x86_64; do
     common=("$src"/{Preferences,MacroFile,AppQuirks,HookEngine,ReleaseTag,Updater}.swift
             "${objects[@]}" -framework AppKit -framework CryptoKit)
     "${swiftc[@]}" -parse-as-library "${common[@]}" "$src/Smoke.swift" -o "$dir/smoke"
-    "${swiftc[@]}" -parse-as-library "${common[@]}" "$src"/{main,PopoverView,Window,Settings,Panels}.swift \
+    "${swiftc[@]}" -parse-as-library "${common[@]}" "$src"/{main,PopoverView,Window,Settings,Panels,AccessibilityGuide}.swift \
         -framework ApplicationServices -framework CoreGraphics -framework SwiftUI \
         -framework ServiceManagement -o "$dir/SKey"
 done
